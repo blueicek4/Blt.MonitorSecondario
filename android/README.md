@@ -28,7 +28,7 @@ non risponde.
 | Azione | Come |
 |---|---|
 | Configurazione, ricarica, uscita | **cinque tocchi di fila nell'angolo in alto a sinistra**, poi il codice. Dopo 5 codici errati, 60 secondi di blocco |
-| Cambiare l'Agent o il codice | menu › Indirizzo dell'Agent e codice |
+| Cambiare l'Agent, il codice o lo schermo | menu › Indirizzo dell'Agent, codice e schermo |
 | Tornare alla schermata Home di prima | menu › Scegli l'app della schermata Home |
 
 - **Schermo intero e sempre acceso** mentre l'app è aperta; le barre di sistema compaiono solo scorrendo dal bordo.
@@ -38,6 +38,31 @@ non risponde.
   copia di carta" sotto il QR dello scontrino digitale.
 - HTTPS: con un certificato valido per il tablet funziona; con il certificato generato dall'Agent il tablet non si
   fida e l'app lo dice (mai accettato in silenzio). Nella rete del locale si usa `http://`.
+
+## POS con due schermi
+
+Sui POS Android con un secondo schermo rivolto al cliente (per esempio il Nebullar Gemini 1 SE) la cassa, cioè il
+Menu App, resta sullo schermo principale e il monitor va su quello del cliente. Serve Android 10 o successivo, che tiene
+attive le due app insieme, una per schermo.
+
+1. Installa e configura come sopra, poi menu › Indirizzo dell'Agent, codice e schermo › spunta **POS con due schermi**.
+   L'opzione compare solo se Android vede il secondo schermo. Il monitor si riapre su quello del cliente.
+2. Quando lo chiede, consenti **Mostra sopra altre app**: serve solo perché il monitor si riapra da solo
+   all'accensione e dopo un aggiornamento, perché Android non lascia partire una schermata in background senza questo
+   permesso. Il monitor non disegna niente sopra le altre app. Se il POS ha un suo gestore dell'avvio automatico, va
+   consentito anche lì.
+3. **Non** sceglierla come app della schermata Home: sul POS la Home resta quella di Android, altrimenti il tasto Home
+   aprirebbe il monitor sullo schermo della cassa.
+
+In questo modo:
+
+- Il monitor non diventa mai la finestra attiva. Un tocco del cliente non toglie la tastiera né il lettore di codici a
+  barre (che scrive come una tastiera) al Menu App.
+- La pagina non riceve i tocchi, come con lo schermo di vetro del [Player](../player/README.md): un tocco semplice
+  diventa un clic solo sul pulsante "Voglio la copia di carta". Niente scorrimenti, tocchi lunghi o pizzichi.
+- Il monitor non compare tra le app recenti, così dalla cassa non lo si chiude per sbaglio. Configurazione e uscita
+  restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il codice. La tastiera per
+  scriverlo può comparire sullo schermo principale: dipende da Android.
 
 ## Firma e aggiornamenti
 

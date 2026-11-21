@@ -2,7 +2,9 @@ package it.bluetech.display;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -15,9 +17,11 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -33,11 +37,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.Locale;
 
 /**
  * Il monitor cliente su un tablet Android: la pagina dell'Agent a schermo intero, come il Player su Windows.
@@ -47,7 +54,9 @@ import android.widget.Toast;
  * <li>schermo sempre acceso, senza barre di sistema, il tasto Indietro non esce;</li>
  * <li>se l'Agent non risponde, "Mi ricollego alla cassa…" e riprova da sola (5 s, poi fino a 60 s);</li>
  * <li>configurazione e uscita protette da codice: cinque tocchi di fila nell'angolo in alto a sinistra;</li>
- * <li>si può scegliere come app della schermata Home: il tablet si accende sul monitor e Home ci torna.</li>
+ * <li>si può scegliere come app della schermata Home: il tablet si accende sul monitor e Home ci torna;</li>
+ * <li>sui POS con due schermi va su quello del cliente e non prende mai il focus: la tastiera e il lettore di codici a
+ * barre restano all'app di cassa. Sul vetro funziona solo il pulsante della copia di carta.</li>
  * </ul>
  */
 public final class MainActivity extends Activity {
@@ -56,11 +65,18 @@ public final class MainActivity extends Activity {
     private static final long CORNER_WINDOW_MS = 3000;
     private static final int MAX_WRONG_PINS = 5;
     private static final long LOCK_MS = 60_000;
+    /** Il monitor è già stato spostato una volta: se Android lo rimette altrove non si riprova (niente giri infiniti). */
+    private static final String EXTRA_MOVED = "it.bluetech.display.MOVED";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable retry = this::load;
 
     private Prefs prefs;
+    /** Il modo con cui è stata aperta questa schermata: cambiandolo, la si riapre. */
+    private boolean secondScreen;
+    private boolean tapPossible;
+    private float tapX;
+    private float tapY;
     private FrameLayout root;
     private WebView web;
     private TextView status;
@@ -76,7 +92,16 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = new Prefs(this);
+        secondScreen = prefs.secondScreen();
+        if (secondScreen && moveToCustomerScreen())
+            return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (secondScreen) {
+            // Il monitor non diventa mai la finestra attiva: un tocco del cliente non toglie la tastiera (e il lettore
+            // di codici a barre, che scrive come una tastiera) all'app di cassa sull'altro schermo.
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            hideFromRecents();
+        }
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(11, 16, 23));
@@ -92,6 +117,8 @@ public final class MainActivity extends Activity {
 
         if (prefs.configured()) {
             load();
+            if (secondScreen)
+                handler.post(this::askOverlayPermission);
         } else {
             showStatus("Bluetech Display\n\nPrima configurazione");
             handler.post(() -> showSettings(true));
@@ -208,7 +235,10 @@ public final class MainActivity extends Activity {
         return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
     }
 
-    /** Cinque tocchi di fila nell'angolo in alto a sinistra aprono la configurazione; la pagina riceve i tocchi lo stesso. */
+    /**
+     * Cinque tocchi di fila nell'angolo in alto a sinistra aprono la configurazione. Sul tablet la pagina riceve i tocchi
+     * lo stesso; con due schermi no (vedi {@link #shieldTap}).
+     */
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN && event.getX() < dp(CORNER_DP) && event.getY() < dp(CORNER_DP)) {
@@ -222,7 +252,116 @@ public final class MainActivity extends Activity {
                 askPin();
             }
         }
-        return super.dispatchTouchEvent(event);
+        if (!secondScreen)
+            return super.dispatchTouchEvent(event);
+        shieldTap(event);
+        return true;
+    }
+
+    /**
+     * Con due schermi la pagina non riceve i tocchi, come con lo schermo di vetro del Player Windows: un tocco semplice
+     * diventa un clic nel punto toccato (window.btTap di /cliente), che agisce solo su un pulsante attivo, cioè la copia
+     * di carta. Niente scorrimenti, trascinamenti, pizzichi o tocchi lunghi sul resto dello schermo.
+     */
+    private void shieldTap(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                tapPossible = true;
+                tapX = event.getX();
+                tapY = event.getY();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.hypot(event.getX() - tapX, event.getY() - tapY) > ViewConfiguration.get(this).getScaledTouchSlop())
+                    tapPossible = false;
+                break;
+            case MotionEvent.ACTION_UP:
+                if (tapPossible)
+                    tap(event.getX(), event.getY());
+                tapPossible = false;
+                break;
+            default:   // un secondo dito o un gesto annullato: non è un tocco semplice
+                tapPossible = false;
+                break;
+        }
+    }
+
+    private void tap(float x, float y) {
+        if (web == null || status.getVisibility() == View.VISIBLE)
+            return;
+        int[] at = new int[2];
+        web.getLocationInWindow(at);
+        // In pixel della WebView: btTap li divide per devicePixelRatio, come per il Player.
+        web.evaluateJavascript(String.format(Locale.ROOT, "window.btTap && window.btTap(%d, %d)",
+                Math.round(x - at[0]), Math.round(y - at[1])), null);
+    }
+
+    /**
+     * Con due schermi il monitor va su quello del cliente. Se Android lo apre sulla cassa (dall'icona, per esempio), lo
+     * si riapre là. Una volta sola: se non ci va, resta dov'è e lo dice.
+     */
+    private boolean moveToCustomerScreen() {
+        Display customer = Screens.customer(this);
+        if (customer == null || customer.getDisplayId() == currentDisplayId())
+            return false;
+        if (getIntent().getBooleanExtra(EXTRA_MOVED, false)) {
+            Toast.makeText(this, "Android non apre il monitor sullo schermo del cliente: resta qui", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        reopenOn(customer.getDisplayId());
+        return true;
+    }
+
+    /**
+     * Riapre il monitor sullo schermo indicato. Prima si chiude questo: con un'unica schermata (singleTask) Android
+     * riporterebbe avanti questa, sullo schermo dov'è.
+     */
+    private void reopenOn(int displayId) {
+        Context app = getApplicationContext();
+        Intent intent = Screens.monitor(app).putExtra(EXTRA_MOVED, true);
+        finishAndRemoveTask();
+        try {
+            app.startActivity(intent, Screens.on(displayId));
+        } catch (RuntimeException e) {
+            app.startActivity(intent);   // schermo non disponibile: meglio qui che da nessuna parte
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private int currentDisplayId() {
+        Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? getDisplay() : getWindowManager().getDefaultDisplay();
+        return display == null ? Display.DEFAULT_DISPLAY : display.getDisplayId();
+    }
+
+    /** Con due schermi il monitor non sta tra le app recenti: dalla cassa non lo si chiude per sbaglio. */
+    private void hideFromRecents() {
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        if (manager == null)
+            return;
+        for (ActivityManager.AppTask task : manager.getAppTasks())
+            task.setExcludeFromRecents(true);
+    }
+
+    /**
+     * All'accensione il monitor si riapre da solo sullo schermo del cliente (BootReceiver), ma Android lo consente solo
+     * alle app con "Mostra sopra altre app". Il monitor non disegna niente sopra le altre app: serve solo a ripartire.
+     */
+    private void askOverlayPermission() {
+        if (Settings.canDrawOverlays(this) || isFinishing() || (dialog != null && dialog.isShowing()))
+            return;
+        dialog = new AlertDialog.Builder(this)
+                .setTitle("Avvio con il POS")
+                .setMessage("Perché il monitor si riapra da solo sullo schermo del cliente quando il POS si accende, "
+                        + "consenti a Bluetech Display \"Mostra sopra altre app\".")
+                .setPositiveButton("Consenti", (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException e) {
+                        open(Settings.ACTION_SETTINGS);
+                    }
+                })
+                .setNegativeButton("Non ora", (d, w) -> hideSystemBars())
+                .create();
+        dialog.show();
     }
 
     @Override
@@ -265,7 +404,7 @@ public final class MainActivity extends Activity {
 
     private void showMenu() {
         String[] items = {
-                "Indirizzo dell'Agent e codice",
+                "Indirizzo dell'Agent, codice e schermo",
                 "Ricarica la pagina",
                 "Scegli l'app della schermata Home",
                 "Impostazioni di Android",
@@ -331,6 +470,17 @@ public final class MainActivity extends Activity {
         form.addView(agent);
         form.addView(pin);
         form.addView(confirm);
+        // Solo dove c'è un secondo schermo (o se l'opzione è già attiva e lo schermo si è staccato).
+        CheckBox dual = new CheckBox(this);
+        dual.setText("POS con due schermi: il monitor va sullo schermo del cliente");
+        dual.setChecked(prefs.secondScreen());
+        if (Screens.customer(this) != null || prefs.secondScreen()) {
+            TextView dualHelp = new TextView(this);
+            dualHelp.setText("La cassa resta sullo schermo principale. Il monitor non prende mai la tastiera né il lettore "
+                    + "di codici a barre, e sul suo schermo funziona solo il pulsante della copia di carta.");
+            form.addView(dual);
+            form.addView(dualHelp);
+        }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle(firstRun ? "Bluetech Display — prima configurazione" : "Bluetech Display — configurazione")
@@ -358,8 +508,20 @@ public final class MainActivity extends Activity {
                     confirm.setError("I due codici non coincidono");
                     return;
                 }
-                prefs.save(address, changePin ? newPin : null);
+                boolean wantDual = dual.isChecked();
+                Display customer = Screens.customer(this);
+                if (wantDual && customer == null) {
+                    dual.setError("Il secondo schermo non c'è");
+                    Toast.makeText(this, "Il secondo schermo non c'è: collegalo o togli la spunta", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                prefs.save(address, changePin ? newPin : null, wantDual);
                 dialog.dismiss();
+                if (wantDual != secondScreen) {
+                    // Cambia lo schermo e cambiano le regole della finestra (focus, tocchi): si riapre il monitor.
+                    reopenOn(wantDual ? customer.getDisplayId() : Display.DEFAULT_DISPLAY);
+                    return;
+                }
                 hideSystemBars();
                 retrySeconds = 5;
                 load();
@@ -406,16 +568,19 @@ public final class MainActivity extends Activity {
         }
     }
 
+    // web è null solo se la schermata si è chiusa subito per riaprirsi sullo schermo del cliente.
     @Override
     protected void onResume() {
         super.onResume();
-        web.onResume();
+        if (web != null)
+            web.onResume();
         hideSystemBars();
     }
 
     @Override
     protected void onPause() {
-        web.onPause();
+        if (web != null)
+            web.onPause();
         CookieManager.getInstance().flush();
         super.onPause();
     }
@@ -425,7 +590,8 @@ public final class MainActivity extends Activity {
         handler.removeCallbacksAndMessages(null);
         if (dialog != null)
             dialog.dismiss();
-        web.destroy();
+        if (web != null)
+            web.destroy();
         super.onDestroy();
     }
 }

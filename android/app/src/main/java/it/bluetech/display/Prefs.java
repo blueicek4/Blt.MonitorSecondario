@@ -30,12 +30,17 @@ final class Prefs {
         return store.getString("agent", "");
     }
 
+    /** POS con due schermi: il monitor sta su quello del cliente, non prende mai il focus e sul vetro conta solo il pulsante. */
+    boolean secondScreen() {
+        return store.getBoolean("secondScreen", false);
+    }
+
     boolean configured() {
         return agent().length() > 0 && store.getString("pinHash", "").length() > 0;
     }
 
-    void save(String agent, String newPin) {
-        SharedPreferences.Editor editor = store.edit().putString("agent", agent);
+    void save(String agent, String newPin, boolean secondScreen) {
+        SharedPreferences.Editor editor = store.edit().putString("agent", agent).putBoolean("secondScreen", secondScreen);
         if (newPin != null) {
             byte[] salt = new byte[16];
             new SecureRandom().nextBytes(salt);

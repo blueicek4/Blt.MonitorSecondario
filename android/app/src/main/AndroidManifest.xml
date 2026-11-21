@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!--
+      POS con due schermi: all'accensione e dopo un aggiornamento il monitor si riapre da solo sullo schermo del cliente
+      (BootReceiver). Da Android 10 un'app può aprire una schermata da lì solo con "Mostra sopra altre app": il monitor
+      non disegna niente sopra le altre app, il permesso serve solo a ripartire.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!--
       usesCleartextTraffic: l'Agent nella rete del locale risponde di solito in http://.
@@ -33,5 +40,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Inviati dal sistema: non serve esporlo alle altre app. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
