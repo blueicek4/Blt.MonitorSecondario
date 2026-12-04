@@ -15,8 +15,10 @@ non risponde.
 
 1. Scarica `BluetechDisplay.apk` (artefatto `BluetechDisplayAndroid` della build) e aprilo sul tablet. Android chiede
    di consentire l'installazione da questa origine: si consente una volta, per il browser o il gestore file usato.
-2. Al primo avvio: l'**indirizzo dell'Agent** (`192.168.1.20:5080`, senza `http://` viene aggiunto) e il **codice di
-   accesso** (almeno 4 caratteri), che protegge configurazione e uscita.
+2. Al primo avvio si sceglie: **Collega all'Agent**, **Modalità demo, senza Agent** (sotto) o **Schermi** (sui POS con
+   due schermi lo schermo del monitor si sceglie anche senza rete). Per l'Agent: il suo **indirizzo**
+   (`192.168.1.20:5080`, senza `http://` viene aggiunto) e il **codice di accesso** (almeno 4 caratteri), che protegge
+   configurazione e uscita.
 3. Lo schermo mostra un codice a 6 cifre: si scrive nel back office dell'Agent, in **Schermi**, scegliendo la cassa e,
    per la copia di carta, la stampante. Il tablet passa da solo allo schermo del cliente e resta abbinato.
 4. **Consigliato**: menu › "Scegli l'app della schermata Home" › Bluetech Display. Il tablet si accende direttamente sul
@@ -30,6 +32,7 @@ non risponde.
 | Configurazione, ricarica, uscita | **cinque tocchi di fila nell'angolo in alto a sinistra**, poi il codice. Dopo 5 codici errati, 60 secondi di blocco |
 | Cambiare l'Agent o il codice | menu › Indirizzo dell'Agent e codice |
 | Vedere gli schermi e scegliere quello del monitor | menu › Schermi |
+| Accendere o spegnere la demo | menu › Modalità demo, senza Agent |
 | Tornare alla schermata Home di prima | menu › Scegli l'app della schermata Home |
 
 - **Schermo intero e sempre acceso** mentre l'app è aperta; le barre di sistema compaiono solo scorrendo dal bordo.
@@ -72,6 +75,23 @@ In questo modo:
 - Il monitor non compare tra le app recenti, così dalla cassa non lo si chiude per sbaglio. Configurazione e uscita
   restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il codice. La tastiera per
   scriverlo può comparire sullo schermo principale: dipende da Android.
+
+## Modalità demo
+
+Il monitor con un conto di esempio, senza Agent e senza rete: per mostrarlo a un cliente, in showroom, o per provare un
+POS con due schermi prima di avere un PC con l'Agent. Gira in giro continuo: l'attesa con la vetrina, il conto battuto
+riga per riga, il pagamento con il QR, il Grazie e lo scontrino digitale con il pulsante della copia di carta (che finge
+di stampare). Il QR è finto (porta a example.com) e sullo scontrino c'è "Prova · QR finto".
+
+- Si accende al primo avvio o dal menu (cinque tocchi nell'angolo), e si spegne dal menu. Salvare l'indirizzo
+  dell'Agent la spegne.
+- Finché non c'è un codice di accesso (solo demo, mai collegata a un Agent) il menu si apre senza chiederlo: non c'è
+  niente da proteggere. Con il codice impostato, lo chiede come sempre.
+- Con due schermi la demo va sullo schermo scelto in Schermi e si comporta come il monitor vero: niente focus, solo il
+  pulsante della copia al tocco, riapertura all'accensione.
+- È la pagina del cliente di questo stesso commit, esportata dall'Agent (`--esporta-demo`) negli asset dell'APK durante
+  la build, con il suo tema e i font: quello che si vede è il monitor vero, non una copia da tenere allineata. Le
+  vetrine sono tre promozioni di solo testo; foto e video restano dell'Agent.
 
 ## Firma e aggiornamenti
 

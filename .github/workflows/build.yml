@@ -78,6 +78,14 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # La modalità demo dell'app: la pagina del cliente di questo commit, con tema, font e un conto di esempio.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Demo per l'APK
+        run: dotnet run --project agent/Bluetech.Display.Agent -c Release -- --esporta-demo "$GITHUB_WORKSPACE/android/app/build/demo-assets/demo"
+
       # Con il keystore nei segreti del repository l'APK è firmato sempre con la stessa chiave e gli aggiornamenti si
       # installano sopra; senza, è firmato con una chiave di prova (da disinstallare prima di aggiornare).
       - name: Keystore di firma

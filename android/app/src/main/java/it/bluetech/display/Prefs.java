@@ -13,7 +13,8 @@ import javax.crypto.spec.PBEKeySpec;
 
 /**
  * La configurazione dell'app: l'indirizzo dell'Agent e il codice di accesso (come il Player Windows: senza codice non si
- * cambia niente e non si esce). Il codice si salva come hash con il suo sale, mai in chiaro.
+ * cambia niente e non si esce), lo schermo del monitor e la modalità demo. Il codice si salva come hash con il suo sale,
+ * mai in chiaro.
  */
 final class Prefs {
     static final int PIN_MIN_LENGTH = 4;
@@ -56,7 +57,21 @@ final class Prefs {
     }
 
     boolean configured() {
-        return agent().length() > 0 && store.getString("pinHash", "").length() > 0;
+        return agent().length() > 0 && hasPin();
+    }
+
+    /** Senza codice (prima configurazione, o solo demo) il menu si apre senza chiederlo: non c'è niente da proteggere. */
+    boolean hasPin() {
+        return store.getString("pinHash", "").length() > 0;
+    }
+
+    /** La modalità demo: il monitor con un conto di esempio, dall'APK, senza Agent e senza rete. */
+    boolean demo() {
+        return store.getBoolean("demo", false);
+    }
+
+    void saveDemo(boolean on) {
+        store.edit().putBoolean("demo", on).apply();
     }
 
     void save(String agent, String newPin) {

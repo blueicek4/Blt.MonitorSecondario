@@ -494,7 +494,7 @@ public static class AgentApp
     }
 
     /// <summary>tema.js con le palette e i font dell'Agent: un'unica fonte per il C# e per le pagine.</summary>
-    static readonly Lazy<string> ThemeScript = new(() =>
+    internal static readonly Lazy<string> ThemeScript = new(() =>
     {
         var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         return Page("tema.js")

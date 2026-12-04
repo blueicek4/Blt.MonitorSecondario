@@ -24,7 +24,7 @@ public final class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))
             return;
         Prefs prefs = new Prefs(context);
-        if (!prefs.configured() || !prefs.secondScreen())
+        if (!(prefs.configured() || prefs.demo()) || !prefs.secondScreen())
             return;
         start(context.getApplicationContext(), goAsync(), 1, new Handler(Looper.getMainLooper()));
     }

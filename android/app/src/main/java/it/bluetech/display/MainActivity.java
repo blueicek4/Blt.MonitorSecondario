@@ -49,6 +49,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Locale;
 
 /**
@@ -63,6 +69,8 @@ import java.util.Locale;
  * <li>si sceglie lo schermo (menu › Schermi): sui POS con due schermi va su quello del cliente e non prende mai il
  * focus, così la tastiera e il lettore di codici a barre restano all'app di cassa; sul vetro funziona solo il pulsante
  * della copia di carta.</li>
+ * <li>la modalità demo mostra il monitor con un conto di esempio senza Agent e senza rete: la pagina del cliente è
+ * nell'APK (asset demo/, esportati dall'Agent dello stesso commit) e gira come l'anteprima del back office.</li>
  * </ul>
  */
 public final class MainActivity extends Activity {
@@ -73,6 +81,9 @@ public final class MainActivity extends Activity {
     private static final long LOCK_MS = 60_000;
     /** Il monitor è già stato spostato una volta: se Android lo rimette altrove non si riprova (niente giri infiniti). */
     private static final String EXTRA_MOVED = "it.bluetech.display.MOVED";
+    /** L'indirizzo riservato da Android alle pagine dell'app: non va mai in rete, le risposte sono gli asset demo/. */
+    private static final String DEMO_HOST = "appassets.androidplatform.net";
+    private static final String DEMO_URL = "https://" + DEMO_HOST + "/cliente.html?anteprima=demo";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable retry = this::load;
@@ -121,13 +132,13 @@ public final class MainActivity extends Activity {
         root.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
-        if (prefs.configured()) {
+        if (prefs.configured() || prefs.demo()) {
             load();
             if (secondScreen)
                 handler.post(this::askOverlayPermission);
         } else {
             showStatus("Bluetech Display\n\nPrima configurazione");
-            handler.post(() -> showSettings(true));
+            handler.post(this::showFirstRun);
         }
     }
 
@@ -152,8 +163,13 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // Solo le pagine dell'Agent: un link verso un altro sito non trasforma il monitor in un browser.
-                return !sameAgent(request.getUrl());
+                // Solo le pagine dell'Agent (o della demo): un link verso un altro sito non trasforma il monitor in un browser.
+                return !(prefs.demo() ? isDemo(request.getUrl()) : sameAgent(request.getUrl()));
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return isDemo(request.getUrl()) ? demoAsset(request.getUrl()) : null;
             }
 
             @Override
@@ -163,11 +179,13 @@ public final class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (mainFrameFailed)
+                if (mainFrameFailed || "about:blank".equals(url))   // la pagina vuota resta sotto un messaggio
                     return;
                 status.setVisibility(View.GONE);
                 retrySeconds = 5;
                 CookieManager.getInstance().flush();   // l'abbinamento resta anche se il tablet si spegne di colpo
+                if (prefs.demo() && isDemo(Uri.parse(url)))
+                    startDemo();
             }
 
             @Override
@@ -205,10 +223,19 @@ public final class MainActivity extends Activity {
 
     private void load() {
         handler.removeCallbacks(retry);
+        mainFrameFailed = false;
+        if (prefs.demo()) {
+            if (!demoIncluded()) {
+                web.loadUrl("about:blank");
+                showStatus("La modalità demo non è in questa build dell'app.\n\nCinque tocchi nell'angolo in alto a sinistra per il menu.");
+                return;
+            }
+            web.loadUrl(DEMO_URL);
+            return;
+        }
         String agent = prefs.agent();
         if (agent.isEmpty())
             return;
-        mainFrameFailed = false;
         if (status.getVisibility() != View.VISIBLE)
             showStatus("Collegamento a " + agent + "…");
         web.loadUrl(agent + "/auth");
@@ -216,7 +243,8 @@ public final class MainActivity extends Activity {
 
     private void failed(String description) {
         mainFrameFailed = true;
-        showStatus("Mi ricollego alla cassa…\n\n" + prefs.agent() + "\n" + description + "\n\nNuovo tentativo tra " + retrySeconds + " s");
+        showStatus("Mi ricollego alla cassa…\n\n" + (prefs.demo() ? "Modalità demo" : prefs.agent()) + "\n" + description
+                + "\n\nNuovo tentativo tra " + retrySeconds + " s");
         handler.removeCallbacks(retry);
         handler.postDelayed(retry, retrySeconds * 1000L);
         retrySeconds = Math.min(60, retrySeconds * 2);
@@ -233,6 +261,71 @@ public final class MainActivity extends Activity {
                 && agent.getHost().equalsIgnoreCase(url.getHost())
                 && String.valueOf(agent.getScheme()).equalsIgnoreCase(url.getScheme())
                 && port(agent) == port(url);
+    }
+
+    private static boolean isDemo(Uri url) {
+        return "https".equalsIgnoreCase(url.getScheme()) && DEMO_HOST.equalsIgnoreCase(url.getHost());
+    }
+
+    private boolean demoIncluded() {
+        try (InputStream page = getAssets().open("demo/cliente.html")) {
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Le pagine della demo dagli asset, con gli stessi percorsi dell'Agent (/cliente.html, /aspetto/tema.js, /fonts/…).
+     * Chiamato dal thread della WebView, non da quello dell'interfaccia.
+     */
+    private WebResourceResponse demoAsset(Uri url) {
+        String path = url.getPath();
+        if (path != null && path.startsWith("/") && !path.contains("..")) {
+            try {
+                String type = mimeType(path);
+                boolean text = type.startsWith("text/") || type.equals("application/json");
+                return new WebResourceResponse(type, text ? "utf-8" : null, getAssets().open("demo" + path));
+            } catch (IOException e) {
+                // sotto: non c'è
+            }
+        }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.emptyMap(),
+                new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static String mimeType(String path) {
+        if (path.endsWith(".html"))
+            return "text/html";
+        if (path.endsWith(".js"))
+            return "text/javascript";
+        if (path.endsWith(".css"))
+            return "text/css";
+        if (path.endsWith(".woff2"))
+            return "font/woff2";
+        if (path.endsWith(".json"))
+            return "application/json";
+        return "application/octet-stream";
+    }
+
+    /**
+     * Come l'anteprima del back office: la configurazione d'esempio e il QR finto alla pagina, che poi fa da sé il giro
+     * completo (attesa, conto battuto riga per riga, pagamento, Grazie, scontrino digitale con la copia di carta) e lo ripete.
+     */
+    private void startDemo() {
+        String demo;
+        try (InputStream in = getAssets().open("demo/demo.json")) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) > 0; )
+                bytes.write(buffer, 0, n);
+            demo = bytes.toString(StandardCharsets.UTF_8.name());
+        } catch (IOException e) {
+            return;   // senza il suo cfg la pagina fa lo stesso il conto finto, con l'aspetto di serie
+        }
+        web.evaluateJavascript("(function(){var d=" + demo + ";"
+                + "window.postMessage(d.cfg,location.origin);"
+                + "window.postMessage({t:'demo',qr:d.qr,fase:'auto'},location.origin);})()", null);
     }
 
     private static int port(Uri uri) {
@@ -379,6 +472,10 @@ public final class MainActivity extends Activity {
     private void askPin() {
         if (dialog != null && dialog.isShowing())
             return;
+        if (!prefs.hasPin()) {
+            showMenu();   // prima configurazione o solo demo: nessun codice da chiedere
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         if (now < lockedUntil) {
             Toast.makeText(this, "Troppi codici errati: riprova tra " + ((lockedUntil - now) / 1000 + 1) + " s", Toast.LENGTH_LONG).show();
@@ -412,6 +509,7 @@ public final class MainActivity extends Activity {
         String[] items = {
                 "Indirizzo dell'Agent e codice",
                 "Schermi",
+                prefs.demo() ? "Spegni la modalità demo" : "Modalità demo, senza Agent",
                 "Ricarica la pagina",
                 "Scegli l'app della schermata Home",
                 "Impostazioni di Android",
@@ -422,19 +520,22 @@ public final class MainActivity extends Activity {
                 .setItems(items, (d, which) -> {
                     switch (which) {
                         case 0:
-                            showSettings(false);
+                            showSettings(!prefs.hasPin());
                             break;
                         case 1:
                             showScreens();
                             break;
                         case 2:
+                            useDemo(!prefs.demo());
+                            break;
+                        case 3:
                             retrySeconds = 5;
                             load();
                             break;
-                        case 3:
+                        case 4:
                             open(Settings.ACTION_HOME_SETTINGS);
                             break;
-                        case 4:
+                        case 5:
                             open(Settings.ACTION_SETTINGS);
                             break;
                         default:
@@ -458,6 +559,52 @@ public final class MainActivity extends Activity {
                 Toast.makeText(this, "Impostazioni di Android non disponibili", Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    /**
+     * Al primo avvio non serve un Agent: si può collegarlo, guardare la demo o scegliere prima lo schermo (sui POS con due
+     * schermi si sistema il monitor anche senza rete).
+     */
+    private void showFirstRun() {
+        if (isFinishing())
+            return;
+        String[] items = {"Collega all'Agent", "Modalità demo, senza Agent", "Schermi"};
+        dialog = new AlertDialog.Builder(this)
+                .setTitle("Bluetech Display " + BuildConfig.VERSION_NAME)
+                .setItems(items, (d, which) -> {
+                    if (which == 0)
+                        showSettings(true);
+                    else if (which == 1)
+                        useDemo(true);
+                    else
+                        showScreens();
+                })
+                .setCancelable(false)
+                .create();
+        dialog.show();
+    }
+
+    /** Accende o spegne la demo; spenta senza un Agent configurato, si torna alla prima configurazione. */
+    private void useDemo(boolean on) {
+        prefs.saveDemo(on);
+        hideSystemBars();
+        retrySeconds = 5;
+        if (on || prefs.configured()) {
+            if (!on)
+                showStatus("Collegamento a " + prefs.agent() + "…");
+            load();
+            return;
+        }
+        web.loadUrl("about:blank");
+        showStatus("Bluetech Display\n\nPrima configurazione");
+        showFirstRun();
+    }
+
+    /** Chiuso un dialogo: senza Agent e senza demo si torna alla scelta della prima configurazione. */
+    private void backToStart() {
+        hideSystemBars();
+        if (!prefs.configured() && !prefs.demo())
+            showFirstRun();
     }
 
     private void showSettings(boolean firstRun) {
@@ -485,9 +632,8 @@ public final class MainActivity extends Activity {
                 .setTitle(firstRun ? "Bluetech Display — prima configurazione" : "Bluetech Display — configurazione")
                 .setView(padded(form))
                 .setCancelable(!firstRun)
-                .setPositiveButton("Salva", null);
-        if (!firstRun)
-            builder.setNegativeButton("Annulla", (d, w) -> hideSystemBars());
+                .setPositiveButton("Salva", null)
+                .setNegativeButton(firstRun ? "Indietro" : "Annulla", (d, w) -> backToStart());
         dialog = builder.create();
         dialog.setOnShowListener(d -> {
             Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -508,6 +654,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 prefs.save(address, changePin ? newPin : null);
+                prefs.saveDemo(false);   // collegato l'Agent, il monitor mostra le sue casse
                 dialog.dismiss();
                 hideSystemBars();
                 retrySeconds = 5;
@@ -573,7 +720,8 @@ public final class MainActivity extends Activity {
                 .setTitle("Schermi")
                 .setView(scroll)
                 .setPositiveButton("Usa questo schermo", null)
-                .setNegativeButton("Chiudi", (d, w) -> hideSystemBars())
+                .setNegativeButton("Chiudi", (d, w) -> backToStart())
+                .setOnCancelListener(d -> backToStart())
                 .create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             View checked = group.findViewById(group.getCheckedRadioButtonId());
@@ -592,7 +740,7 @@ public final class MainActivity extends Activity {
                 if (!choice.equals(prefs.screen()))
                     Toast.makeText(this, "Lo schermo scelto non è collegato", Toast.LENGTH_LONG).show();
                 dialog.dismiss();
-                hideSystemBars();
+                backToStart();
                 return;
             }
             target = display.getDisplayId();
@@ -603,7 +751,7 @@ public final class MainActivity extends Activity {
             reopenOn(target);
             return;
         }
-        hideSystemBars();
+        backToStart();
     }
 
     @SuppressWarnings("deprecation")

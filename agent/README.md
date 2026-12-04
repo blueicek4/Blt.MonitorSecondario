@@ -151,7 +151,9 @@ completa si copia tutta la cartella `dati`).
 `appsettings.json` (sezione `Agent`) dice solo dove stanno le cose: `CartellaDati` (`dati`), `CartellaLog` e `GiorniLog`
 (`log`, 14), `CartellaDisplay` (`display`) e `AltreOrigini`, le pagine di altri indirizzi che possono collegarsi a
 `/ws` (per il display in sviluppo: `["http://localhost:5173"]`). Dalla riga di comando: `--porta` (solo per
-quell'avvio), `--dati`, `--replay`, `--velocita`, `--ripeti`.
+quell'avvio), `--dati`, `--replay`, `--velocita`, `--ripeti`. `--esporta-demo <cartella>` scrive la pagina del cliente
+con tema, font e un conto di esempio per la modalità demo dell'[app Android](../android/README.md): la CI la mette
+nell'APK a ogni build, così la demo è sempre il monitor di questo Agent.
 
 ## Back office
 
