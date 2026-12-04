@@ -30,17 +30,37 @@ final class Prefs {
         return store.getString("agent", "");
     }
 
-    /** POS con due schermi: il monitor sta su quello del cliente, non prende mai il focus e sul vetro conta solo il pulsante. */
+    /** Lo schermo principale: il monitor sta lì, come su un tablet. */
+    static final String MAIN_SCREEN = "";
+    /** Il primo schermo secondario che c'è, qualunque nome abbia. */
+    static final String ANY_SECONDARY = "*";
+
+    /**
+     * Lo schermo del monitor: {@link #MAIN_SCREEN}, {@link #ANY_SECONDARY} o il nome di uno schermo secondario (gli id
+     * degli schermi Android li assegna a ogni avvio, il nome resta).
+     */
+    String screen() {
+        String value = store.getString("screen", null);
+        if (value != null)
+            return value;
+        return store.getBoolean("secondScreen", false) ? ANY_SECONDARY : MAIN_SCREEN;   // la spunta della 1.1.0
+    }
+
+    /** Su uno schermo secondario il monitor non prende mai il focus e sul vetro conta solo il pulsante della copia. */
     boolean secondScreen() {
-        return store.getBoolean("secondScreen", false);
+        return !screen().isEmpty();
+    }
+
+    void saveScreen(String screen) {
+        store.edit().putString("screen", screen).remove("secondScreen").apply();
     }
 
     boolean configured() {
         return agent().length() > 0 && store.getString("pinHash", "").length() > 0;
     }
 
-    void save(String agent, String newPin, boolean secondScreen) {
-        SharedPreferences.Editor editor = store.edit().putString("agent", agent).putBoolean("secondScreen", secondScreen);
+    void save(String agent, String newPin) {
+        SharedPreferences.Editor editor = store.edit().putString("agent", agent);
         if (newPin != null) {
             byte[] salt = new byte[16];
             new SecureRandom().nextBytes(salt);

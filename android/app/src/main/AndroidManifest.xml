@@ -10,6 +10,14 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- Menu › Schermi dice se ci sono Play Store, servizi Google e Nexi POS (da Android 11 vanno dichiarati qui). -->
+    <queries>
+        <package android:name="com.android.vending" />
+        <package android:name="com.google.android.gms" />
+        <package android:name="it.nexi.mpos" />
+        <package android:name="it.nexi.mpos.enterprise" />
+    </queries>
+
     <!--
       usesCleartextTraffic: l'Agent nella rete del locale risponde di solito in http://.
       La seconda intent-filter (HOME) permette di sceglierla come app della schermata Home: il tablet si accende

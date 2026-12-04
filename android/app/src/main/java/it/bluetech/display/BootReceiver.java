@@ -31,7 +31,7 @@ public final class BootReceiver extends BroadcastReceiver {
 
     /** Lo schermo del cliente può arrivare qualche secondo dopo: si riprova, e senza non si apre (mai sulla cassa). */
     private static void start(Context context, PendingResult pending, int attempt, Handler handler) {
-        Display display = Screens.customer(context);
+        Display display = Screens.target(context, new Prefs(context).screen());
         if (display == null && attempt < ATTEMPTS) {
             handler.postDelayed(() -> start(context, pending, attempt + 1, handler), WAIT_MS);
             return;

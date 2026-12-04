@@ -6,9 +6,11 @@ import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
+import android.nfc.NfcAdapter;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,6 +18,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Display;
 import android.view.Gravity;
@@ -37,10 +40,12 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -55,8 +60,9 @@ import java.util.Locale;
  * <li>se l'Agent non risponde, "Mi ricollego alla cassa…" e riprova da sola (5 s, poi fino a 60 s);</li>
  * <li>configurazione e uscita protette da codice: cinque tocchi di fila nell'angolo in alto a sinistra;</li>
  * <li>si può scegliere come app della schermata Home: il tablet si accende sul monitor e Home ci torna;</li>
- * <li>sui POS con due schermi va su quello del cliente e non prende mai il focus: la tastiera e il lettore di codici a
- * barre restano all'app di cassa. Sul vetro funziona solo il pulsante della copia di carta.</li>
+ * <li>si sceglie lo schermo (menu › Schermi): sui POS con due schermi va su quello del cliente e non prende mai il
+ * focus, così la tastiera e il lettore di codici a barre restano all'app di cassa; sul vetro funziona solo il pulsante
+ * della copia di carta.</li>
  * </ul>
  */
 public final class MainActivity extends Activity {
@@ -93,7 +99,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         prefs = new Prefs(this);
         secondScreen = prefs.secondScreen();
-        if (secondScreen && moveToCustomerScreen())
+        if (secondScreen && moveToChosenScreen())
             return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (secondScreen) {
@@ -296,18 +302,18 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Con due schermi il monitor va su quello del cliente. Se Android lo apre sulla cassa (dall'icona, per esempio), lo
-     * si riapre là. Una volta sola: se non ci va, resta dov'è e lo dice.
+     * Il monitor va sullo schermo scelto in Schermi. Se Android lo apre sulla cassa (dall'icona, per esempio), lo si
+     * riapre là. Una volta sola: se non ci va, resta dov'è e lo dice.
      */
-    private boolean moveToCustomerScreen() {
-        Display customer = Screens.customer(this);
-        if (customer == null || customer.getDisplayId() == currentDisplayId())
+    private boolean moveToChosenScreen() {
+        Display chosen = Screens.target(this, prefs.screen());
+        if (chosen == null || chosen.getDisplayId() == currentDisplayId())
             return false;
         if (getIntent().getBooleanExtra(EXTRA_MOVED, false)) {
-            Toast.makeText(this, "Android non apre il monitor sullo schermo del cliente: resta qui", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Android non apre il monitor sullo schermo scelto: resta qui", Toast.LENGTH_LONG).show();
             return false;
         }
-        reopenOn(customer.getDisplayId());
+        reopenOn(chosen.getDisplayId());
         return true;
     }
 
@@ -404,7 +410,8 @@ public final class MainActivity extends Activity {
 
     private void showMenu() {
         String[] items = {
-                "Indirizzo dell'Agent, codice e schermo",
+                "Indirizzo dell'Agent e codice",
+                "Schermi",
                 "Ricarica la pagina",
                 "Scegli l'app della schermata Home",
                 "Impostazioni di Android",
@@ -418,13 +425,16 @@ public final class MainActivity extends Activity {
                             showSettings(false);
                             break;
                         case 1:
+                            showScreens();
+                            break;
+                        case 2:
                             retrySeconds = 5;
                             load();
                             break;
-                        case 2:
+                        case 3:
                             open(Settings.ACTION_HOME_SETTINGS);
                             break;
-                        case 3:
+                        case 4:
                             open(Settings.ACTION_SETTINGS);
                             break;
                         default:
@@ -470,17 +480,6 @@ public final class MainActivity extends Activity {
         form.addView(agent);
         form.addView(pin);
         form.addView(confirm);
-        // Solo dove c'è un secondo schermo (o se l'opzione è già attiva e lo schermo si è staccato).
-        CheckBox dual = new CheckBox(this);
-        dual.setText("POS con due schermi: il monitor va sullo schermo del cliente");
-        dual.setChecked(prefs.secondScreen());
-        if (Screens.customer(this) != null || prefs.secondScreen()) {
-            TextView dualHelp = new TextView(this);
-            dualHelp.setText("La cassa resta sullo schermo principale. Il monitor non prende mai la tastiera né il lettore "
-                    + "di codici a barre, e sul suo schermo funziona solo il pulsante della copia di carta.");
-            form.addView(dual);
-            form.addView(dualHelp);
-        }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle(firstRun ? "Bluetech Display — prima configurazione" : "Bluetech Display — configurazione")
@@ -508,26 +507,156 @@ public final class MainActivity extends Activity {
                     confirm.setError("I due codici non coincidono");
                     return;
                 }
-                boolean wantDual = dual.isChecked();
-                Display customer = Screens.customer(this);
-                if (wantDual && customer == null) {
-                    dual.setError("Il secondo schermo non c'è");
-                    Toast.makeText(this, "Il secondo schermo non c'è: collegalo o togli la spunta", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                prefs.save(address, changePin ? newPin : null, wantDual);
+                prefs.save(address, changePin ? newPin : null);
                 dialog.dismiss();
-                if (wantDual != secondScreen) {
-                    // Cambia lo schermo e cambiano le regole della finestra (focus, tocchi): si riapre il monitor.
-                    reopenOn(wantDual ? customer.getDisplayId() : Display.DEFAULT_DISPLAY);
-                    return;
-                }
                 hideSystemBars();
                 retrySeconds = 5;
                 load();
             });
         });
         dialog.show();
+    }
+
+    /**
+     * Gli schermi che Android vede, con la scelta di quello del monitor, e qualche dato del dispositivo utile per i POS
+     * con due schermi. Il monitor sta su un solo schermo: uno schermo senza un'app sua mostra una copia del principale.
+     */
+    private void showScreens() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        RadioGroup group = new RadioGroup(this);
+        String current = prefs.screen();
+        Display chosen = Screens.target(this, current);
+        int here = currentDisplayId();
+        for (Display display : Screens.all(this)) {
+            boolean main = display.getDisplayId() == Display.DEFAULT_DISPLAY;
+            if (!Screens.canHost(display)) {
+                TextView line = new TextView(this);
+                line.setText(describe(display, here) + "\nPrivato (di un'altra app): il monitor qui non si apre");
+                line.setEnabled(false);
+                line.setPadding(dp(32), dp(6), 0, dp(6));
+                group.addView(line);
+                continue;
+            }
+            RadioButton option = new RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(describe(display, here));
+            option.setTag(main ? Prefs.MAIN_SCREEN : display.getName());
+            option.setPadding(option.getPaddingLeft(), dp(6), 0, dp(6));
+            group.addView(option);
+            if (main ? current.isEmpty() : chosen != null && chosen.getDisplayId() == display.getDisplayId())
+                group.check(option.getId());
+        }
+        if (!current.isEmpty() && chosen == null) {
+            // La scelta resta anche se lo schermo ora non c'è: al prossimo avvio con lo schermo collegato il monitor ci va.
+            RadioButton missing = new RadioButton(this);
+            missing.setId(View.generateViewId());
+            missing.setText((Prefs.ANY_SECONDARY.equals(current) ? "Schermo secondario" : current) + "\nscelto, ora non collegato");
+            missing.setTag(current);
+            group.addView(missing);
+            group.check(missing.getId());
+        }
+        TextView help = new TextView(this);
+        help.setText("Il monitor sta su un solo schermo, quello scelto. Su uno schermo diverso dal principale non prende mai "
+                + "la tastiera né il lettore di codici a barre, e sul vetro funziona solo il pulsante della copia di carta. "
+                + "Uno schermo senza un'app sua mostra una copia del principale.");
+        help.setPadding(0, dp(12), 0, dp(12));
+        TextView device = new TextView(this);
+        device.setText(deviceInfo());
+        form.addView(group);
+        form.addView(help);
+        form.addView(device);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(padded(form));
+
+        dialog = new AlertDialog.Builder(this)
+                .setTitle("Schermi")
+                .setView(scroll)
+                .setPositiveButton("Usa questo schermo", null)
+                .setNegativeButton("Chiudi", (d, w) -> hideSystemBars())
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            View checked = group.findViewById(group.getCheckedRadioButtonId());
+            if (checked != null)
+                useScreen((String) checked.getTag());
+        }));
+        dialog.show();
+    }
+
+    /** Salva lo schermo scelto e, se cambia lo schermo o il modo (focus, tocchi), riapre il monitor là. */
+    private void useScreen(String choice) {
+        int target = Display.DEFAULT_DISPLAY;
+        if (!choice.isEmpty()) {
+            Display display = Screens.target(this, choice);
+            if (display == null) {
+                if (!choice.equals(prefs.screen()))
+                    Toast.makeText(this, "Lo schermo scelto non è collegato", Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+                hideSystemBars();
+                return;
+            }
+            target = display.getDisplayId();
+        }
+        prefs.saveScreen(choice);
+        dialog.dismiss();
+        if (target != currentDisplayId() || choice.isEmpty() == secondScreen) {
+            reopenOn(target);
+            return;
+        }
+        hideSystemBars();
+    }
+
+    @SuppressWarnings("deprecation")
+    private String describe(Display display, int here) {
+        StringBuilder text = new StringBuilder("Schermo ").append(display.getDisplayId());
+        if (display.getDisplayId() == Display.DEFAULT_DISPLAY)
+            text.append(" · principale");
+        if (display.getDisplayId() == here)
+            text.append(" · c'è il monitor");
+        Display.Mode mode = display.getMode();
+        DisplayMetrics metrics = new DisplayMetrics();
+        display.getRealMetrics(metrics);
+        text.append('\n').append(display.getName())
+                .append('\n').append(mode.getPhysicalWidth()).append(" × ").append(mode.getPhysicalHeight())
+                .append(", ").append(metrics.densityDpi).append(" dpi, ").append(Math.round(mode.getRefreshRate())).append(" Hz, ");
+        switch (display.getState()) {
+            case Display.STATE_ON:
+                text.append("acceso");
+                break;
+            case Display.STATE_OFF:
+                text.append("spento");
+                break;
+            default:
+                text.append("in risparmio");
+                break;
+        }
+        if ((display.getFlags() & Display.FLAG_PRESENTATION) != 0)
+            text.append(", per presentazioni");
+        return text.toString();
+    }
+
+    /** Quello che serve sapere di un POS per il monitor e per il pagamento con Nexi sullo stesso dispositivo. */
+    private String deviceInfo() {
+        StringBuilder text = new StringBuilder("Dispositivo: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append("\nAndroid ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(')');
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
+            text.append(": per due app su due schermi serve Android 10");
+        NfcAdapter nfc = NfcAdapter.getDefaultAdapter(this);
+        text.append("\nNFC di Android: ").append(nfc == null ? "assente" : nfc.isEnabled() ? "presente e attivo" : "presente, spento")
+                .append("\nPlay Store: ").append(installed("com.android.vending") ? "sì" : "no")
+                .append("\nServizi Google: ").append(installed("com.google.android.gms") ? "sì" : "no")
+                .append("\nNexi POS: ").append(installed("it.nexi.mpos") || installed("it.nexi.mpos.enterprise") ? "installata" : "non installata");
+        return text.toString();
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean installed(String packageName) {
+        try {
+            getPackageManager().getPackageInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private View padded(View view) {

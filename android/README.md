@@ -28,7 +28,8 @@ non risponde.
 | Azione | Come |
 |---|---|
 | Configurazione, ricarica, uscita | **cinque tocchi di fila nell'angolo in alto a sinistra**, poi il codice. Dopo 5 codici errati, 60 secondi di blocco |
-| Cambiare l'Agent, il codice o lo schermo | menu › Indirizzo dell'Agent, codice e schermo |
+| Cambiare l'Agent o il codice | menu › Indirizzo dell'Agent e codice |
+| Vedere gli schermi e scegliere quello del monitor | menu › Schermi |
 | Tornare alla schermata Home di prima | menu › Scegli l'app della schermata Home |
 
 - **Schermo intero e sempre acceso** mentre l'app è aperta; le barre di sistema compaiono solo scorrendo dal bordo.
@@ -43,10 +44,15 @@ non risponde.
 
 Sui POS Android con un secondo schermo rivolto al cliente (per esempio il Nebullar Gemini 1 SE) la cassa, cioè il
 Menu App, resta sullo schermo principale e il monitor va su quello del cliente. Serve Android 10 o successivo, che tiene
-attive le due app insieme, una per schermo.
+attive le due app insieme, una per schermo. Su Android non si "estende" lo schermo come su Windows: uno schermo senza
+un'app sua mostra una copia del principale (per questo il Menu App compare su tutti e due), e sono le app ad aprirsi su
+uno schermo preciso.
 
-1. Installa e configura come sopra, poi menu › Indirizzo dell'Agent, codice e schermo › spunta **POS con due schermi**.
-   L'opzione compare solo se Android vede il secondo schermo. Il monitor si riapre su quello del cliente.
+1. Installa e configura come sopra, poi menu › **Schermi**. Elenca gli schermi che Android vede (numero, nome,
+   risoluzione, acceso o spento, dove c'è il monitor) e qualche dato del dispositivo: versione di Android, NFC, Play
+   Store, servizi Google, Nexi POS. Scegli lo schermo del cliente e tocca **Usa questo schermo**: il monitor si riapre
+   là. Se c'è solo lo schermo principale, Android non vede il secondo come schermo a sé (lo copia a livello hardware):
+   serve un'impostazione del produttore, di solito "Estendi" invece di "Duplica".
 2. Quando lo chiede, consenti **Mostra sopra altre app**: serve solo perché il monitor si riapra da solo
    all'accensione e dopo un aggiornamento, perché Android non lascia partire una schermata in background senza questo
    permesso. Il monitor non disegna niente sopra le altre app. Se il POS ha un suo gestore dell'avvio automatico, va
@@ -60,6 +66,9 @@ In questo modo:
   barre (che scrive come una tastiera) al Menu App.
 - La pagina non riceve i tocchi, come con lo schermo di vetro del [Player](../player/README.md): un tocco semplice
   diventa un clic solo sul pulsante "Voglio la copia di carta". Niente scorrimenti, tocchi lunghi o pizzichi.
+- Lo schermo si riconosce dal nome: i numeri Android li assegna a ogni avvio. Se il nome cambia (un aggiornamento del
+  sistema) il monitor va sul primo schermo secondario che c'è; se non ce n'è nessuno all'accensione, non si apre (mai
+  sopra la cassa). La scelta "Schermo 0 · principale" riporta il monitor come su un tablet.
 - Il monitor non compare tra le app recenti, così dalla cassa non lo si chiude per sbaglio. Configurazione e uscita
   restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il codice. La tastiera per
   scriverlo può comparire sullo schermo principale: dipende da Android.
