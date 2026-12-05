@@ -1065,7 +1065,14 @@ function buildSlide(item, alt) {
   if (!item.media && isPromo(item)) content.push(el("div", "glow"));
   if (item.media) {
     node.classList.add("has-media");
-    content.push(mediaNode(item, { kb: true, alt, onEnded: () => { if (node.classList.contains("on") && !node.classList.contains("out-fade")) nextSlide(); } }));
+    // Un video da solo nella vetrina gira in loop da sé; con altri elementi, finito passa al successivo. Il nodo della
+    // slide resta fuori dalla pagina (i suoi figli passano a uno dei due livelli): conta il livello dove sta il video.
+    const alone = onlyItem();
+    const media = mediaNode(item, { kb: true, alt, loop: alone, onEnded: alone ? null : () => {
+      const layer = media.parentElement;
+      if (layer && layer.classList.contains("on") && !layer.classList.contains("out-fade")) nextSlide();
+    } });
+    content.push(media);
     content.push(el("div", "topveil"));
   }
   if (isPromo(item) && item.media && (model === "C" || model === "D" || model === "A")) content.push(el("div", "scrim"));
@@ -1104,11 +1111,14 @@ function nextSlide() {
   decoded(node).then(() => { if (seq === cutSeq && screenNow === "idle") showSlide(item, node); });
 }
 
-/** Aspetta che la foto della slide sia pronta da mostrare; dopo 3 s la si mostra comunque. */
+/** Aspetta che la foto (o il primo fotogramma del video) della slide sia pronta da mostrare; dopo 3 s la si mostra comunque. */
 function decoded(node) {
   const img = node.querySelector(".media img");
-  if (!img || typeof img.decode !== "function") return Promise.resolve();
-  return Promise.race([img.decode().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]);
+  const video = node.querySelector(".media video");
+  let ready = Promise.resolve();
+  if (img && typeof img.decode === "function") ready = img.decode().catch(() => {});
+  else if (video && video.readyState < 2) ready = new Promise((resolve) => { video.addEventListener("loadeddata", resolve, { once: true }); video.addEventListener("error", resolve, { once: true }); });
+  return Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
 }
 
 function showSlide(item, node) {
@@ -1137,15 +1147,16 @@ function showSlide(item, node) {
   $("idle").classList.toggle("light-slide", !darkSlide);
   root.classList.toggle("over-slides", screenNow === "idle" && darkSlide);
   play(next);
-  // Una foto sola (o la stessa ripetuta) resta ferma: rifarle l'ingresso ogni 7 s è solo un lampo sulla stessa immagine,
-  // e sui POS che portano il secondo schermo al pannello comprimendolo (Nebullar, 05/12) l'immagine si degradava a ogni giro.
-  if (stillShowcase()) return;
+  // Un elemento solo (o lo stesso ripetuto) non si rifà entrare: una foto resta ferma, un video gira in loop da sé (con Eco
+  // resta il suo primo fotogramma). Rifare l'ingresso ogni 7 s era solo un lampo sulla stessa immagine, e sui POS che
+  // portano il secondo schermo al pannello comprimendolo (Nebullar, 05/12) l'immagine si degradava a ogni giro.
+  if (onlyItem()) return;
   slideTimer = setTimeout(nextSlide, holdOf(item));
 }
 
-/** L'attesa ha una sola immagine ferma: niente da far girare. Un video invece ricomincia quando finisce. */
-function stillShowcase() {
-  return slides.length > 0 && (slides[0].tipo !== "video" || root.dataset.motion === "eco") && slides.every((i) => JSON.stringify(i) === JSON.stringify(slides[0]));
+/** L'attesa ha un elemento solo (o lo stesso ripetuto): niente da far girare. */
+function onlyItem() {
+  return slides.length > 0 && slides.every((i) => JSON.stringify(i) === JSON.stringify(slides[0]));
 }
 
 function pauseSlides() {
