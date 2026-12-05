@@ -1,0 +1,4 @@
+@font-face { font-family: "Cormorant"; src: url("../../fonts/cormorant-garamond-latin-wght-normal.woff2"); font-weight: 300 700; }
+@font-face { font-family: "Outfit"; src: url("../../fonts/outfit-latin-wght-normal.woff2"); font-weight: 100 900; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+svg { display: block; }

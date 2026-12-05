@@ -54,6 +54,10 @@
     <Content Remove="Server\pwa\**" />
     <None Remove="Server\pwa\**" />
     <EmbeddedResource Include="Server\pwa\*" LogicalName="pwa/%(Filename)%(Extension)" />
+    <!-- Le immagini delle vetrine della demo dell'app Android (DemoBundle): illustrazioni nostre, i sorgenti in demo\sorgenti. -->
+    <Content Remove="Server\demo\**" />
+    <None Remove="Server\demo\**" />
+    <EmbeddedResource Include="Server\demo\*.jpg" LogicalName="demo/%(Filename)%(Extension)" />
     <!-- Il QR della stampa di prova: porta a example.com, con la geometria di quello di Satispay. -->
     <EmbeddedResource Include="..\..\samples\qr-di-prova-geometria-satispay.txt" LogicalName="qr-prova.txt" Link="Server\qr-prova.txt" />
   </ItemGroup>

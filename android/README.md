@@ -15,8 +15,8 @@ non risponde.
 
 1. Scarica `BluetechDisplay.apk` (artefatto `BluetechDisplayAndroid` della build) e aprilo sul tablet. Android chiede
    di consentire l'installazione da questa origine: si consente una volta, per il browser o il gestore file usato.
-2. Al primo avvio si sceglie: **Collega all'Agent**, **Modalità demo, senza Agent** (sotto) o **Schermi** (sui POS con
-   due schermi lo schermo del monitor si sceglie anche senza rete). Per l'Agent: il suo **indirizzo**
+2. Al primo avvio si sceglie: **Collega all'Agent**, **Modalità demo, senza Agent** (sotto) o, solo se Android vede due
+   schermi, **Schermi** (sui POS con due schermi lo schermo del monitor si sceglie anche senza rete). Per l'Agent: il suo **indirizzo**
    (`192.168.1.20:5080`, senza `http://` viene aggiunto) e il **codice di accesso** (almeno 4 caratteri), che protegge
    configurazione e uscita.
 3. Lo schermo mostra un codice a 6 cifre: si scrive nel back office dell'Agent, in **Schermi**, scegliendo la cassa e,
@@ -31,7 +31,7 @@ non risponde.
 |---|---|
 | Configurazione, ricarica, uscita | **cinque tocchi di fila nell'angolo in alto a sinistra**, poi il codice. Dopo 5 codici errati, 60 secondi di blocco |
 | Cambiare l'Agent o il codice | menu › Indirizzo dell'Agent e codice |
-| Vedere gli schermi e scegliere quello del monitor | menu › Schermi |
+| Vedere gli schermi e scegliere quello del monitor | menu › Schermi (con un solo schermo: "Schermo e dispositivo", senza scelta) |
 | Accendere o spegnere la demo | menu › Modalità demo, senza Agent |
 | Tornare alla schermata Home di prima | menu › Scegli l'app della schermata Home |
 
@@ -54,8 +54,9 @@ uno schermo preciso.
 1. Installa e configura come sopra, poi menu › **Schermi**. Elenca gli schermi che Android vede (numero, nome,
    risoluzione, acceso o spento, dove c'è il monitor) e qualche dato del dispositivo: versione di Android, NFC, Play
    Store, servizi Google, Nexi POS. Scegli lo schermo del cliente e tocca **Usa questo schermo**: il monitor si riapre
-   là. Se c'è solo lo schermo principale, Android non vede il secondo come schermo a sé (lo copia a livello hardware):
-   serve un'impostazione del produttore, di solito "Estendi" invece di "Duplica".
+   là. La scelta c'è solo se Android vede due schermi: con uno solo la voce diventa **Schermo e dispositivo** e mostra
+   gli stessi dati senza niente da scegliere. Vuol dire che Android non vede il secondo schermo come schermo a sé (lo
+   copia a livello hardware): serve un'impostazione del produttore, di solito "Estendi" invece di "Duplica".
 2. Quando lo chiede, consenti **Mostra sopra altre app**: serve solo perché il monitor si riapra da solo
    all'accensione e dopo un aggiornamento, perché Android non lascia partire una schermata in background senza questo
    permesso. Il monitor non disegna niente sopra le altre app. Se il POS ha un suo gestore dell'avvio automatico, va
@@ -90,8 +91,10 @@ di stampare). Il QR è finto (porta a example.com) e sullo scontrino c'è "Prova
 - Con due schermi la demo va sullo schermo scelto in Schermi e si comporta come il monitor vero: niente focus, solo il
   pulsante della copia al tocco, riapertura all'accensione.
 - È la pagina del cliente di questo stesso commit, esportata dall'Agent (`--esporta-demo`) negli asset dell'APK durante
-  la build, con il suo tema e i font: quello che si vede è il monitor vero, non una copia da tenere allineata. Le
-  vetrine sono tre promozioni di solo testo; foto e video restano dell'Agent.
+  la build, con il suo tema e i font: quello che si vede è il monitor vero, non una copia da tenere allineata.
+- La vetrina ha i quattro modi di una slide: un'immagine con le sue scritte (l'aperitivo), due promozioni con la foto
+  (pizza e caffè), una di solo testo e una con il QR. Le immagini sono illustrazioni nostre, senza diritti di terzi
+  (`agent/Bluetech.Display.Agent/Server/demo`, con i sorgenti per rifarle o sostituirle con foto vere).
 
 ## Firma e aggiornamenti
 
@@ -99,6 +102,7 @@ La build firma l'APK con la chiave nei segreti del repository (`ANDROID_KEYSTORE
 `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Con la stessa chiave ogni nuova versione si installa sopra la vecchia e
 l'abbinamento resta. **Finché i segreti non ci sono** l'APK è firmato con una chiave di prova diversa a ogni build: va
 bene per provarlo, ma per aggiornarlo bisogna prima disinstallare la versione vecchia (e riabbinare il tablet).
+Se Android dice "App non installata" sopra una versione già presente, quasi sempre è questo: firma diversa.
 
 Per creare la chiave, una volta, su un PC con Java (la si conserva come una password: chi la ha può firmare
 aggiornamenti dell'app):

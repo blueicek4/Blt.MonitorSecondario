@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -18,6 +19,14 @@ public static class DemoBundle
     /// <summary>Il QR del pagamento finto: porta a example.com, come quello dell'anteprima del back office.</summary>
     const string PaymentQr = "https://example.com/bluetech-display/anteprima";
 
+    /// <summary>Le immagini delle vetrine (Server\demo, illustrazioni nostre): file, nome, punto da non tagliare, scritte dentro.</summary>
+    static readonly (string File, string Name, double FocusX, bool HasText)[] Images =
+    [
+        ("aperitivo.jpg", "Aperitivo", 0.5, true),
+        ("pizza.jpg", "Pizza", 0.67, false),
+        ("caffe.jpg", "Caffè", 0.68, false),
+    ];
+
     public static int ExportCommand(string folder, TextWriter messages)
     {
         try
@@ -33,12 +42,16 @@ public static class DemoBundle
         }
     }
 
-    /// <summary>cliente.html, aspetto/tema.js, fonts/ e demo.json (cfg e QR) nella cartella, con gli stessi percorsi dell'Agent.</summary>
+    /// <summary>
+    /// cliente.html, aspetto/tema.js, fonts/, media/ (le immagini delle vetrine) e demo.json (cfg e QR) nella cartella,
+    /// con gli stessi percorsi dell'Agent.
+    /// </summary>
     public static void Export(string folder)
     {
         var utf8 = new UTF8Encoding(false);
         Directory.CreateDirectory(Path.Combine(folder, "aspetto"));
         Directory.CreateDirectory(Path.Combine(folder, "fonts"));
+        Directory.CreateDirectory(Path.Combine(folder, "media"));
         File.WriteAllText(Path.Combine(folder, "cliente.html"), AgentApp.Page("cliente.html"), utf8);
         File.WriteAllText(Path.Combine(folder, "aspetto", "tema.js"), AgentApp.ThemeScript.Value, utf8);
         foreach (var name in typeof(AgentApp).Assembly.GetManifestResourceNames())
@@ -46,6 +59,8 @@ public static class DemoBundle
             if (name.StartsWith("fonts/", StringComparison.Ordinal))
                 File.WriteAllBytes(Path.Combine(folder, "fonts", name["fonts/".Length..]), AgentApp.Resource(name)!);
         }
+        foreach (var image in Media())
+            File.WriteAllBytes(Path.Combine(folder, "media", image.Item.Id), image.Bytes);
         File.WriteAllText(Path.Combine(folder, "demo.json"), Demo().ToJsonString(new JsonSerializerOptions { WriteIndented = true }), utf8);
     }
 
@@ -62,9 +77,27 @@ public static class DemoBundle
         };
     }
 
+    /// <summary>Le immagini come le avrebbe caricate il back office: l'id è l'impronta del contenuto più l'estensione.</summary>
+    static List<(MediaItem Item, byte[] Bytes)> Media()
+    {
+        var media = new List<(MediaItem, byte[])>();
+        foreach (var (file, name, focusX, hasText) in Images)
+        {
+            var bytes = AgentApp.Resource("demo/" + file) ?? throw new InvalidOperationException("Manca l'immagine demo/" + file);
+            var id = Convert.ToHexString(SHA256.HashData(bytes))[..20].ToLowerInvariant() + ".jpg";
+            media.Add((new MediaItem
+            {
+                Id = id, Nome = file, Tipo = "image/jpeg", Byte = bytes.Length, CaricatoIl = DateTimeOffset.UnixEpoch,
+                Focus = new FocusPoint { X = focusX, Y = 0.5 }, HaScritte = hasText,
+            }, bytes));
+        }
+        return media;
+    }
+
     /// <summary>
     /// Il primo avvio dell'Agent con la modalità demo accesa (scontrino digitale e copia di carta) e una vetrina di
-    /// esempio, solo testo: niente foto da portarsi dietro, niente dati di un locale vero.
+    /// esempio con i quattro modi di una slide: un'immagine con le sue scritte, una promozione con la foto, una di solo
+    /// testo e una con il QR. Niente dati di un locale vero.
     /// </summary>
     static AgentSettings Settings()
     {
@@ -73,21 +106,29 @@ public static class DemoBundle
         var brand = settings.Marchi[0];
         brand.Identita.NomeLocale = "Il tuo locale";
         brand.Identita.Sottotitolo = "Cucina di stagione";
+        var media = Media().Select(m => m.Item).ToList();
+        string Image(string file) => media.Single(m => m.Nome == file).Id;
+        brand.Contenuti.Media = media;
         brand.Contenuti.Promozioni =
         [
             new PromoConfig
             {
-                Id = "demo1", Nome = "Dolce", Etichetta = "consiglio",
+                Id = "demo1", Nome = "Pizza", Etichetta = "novita", Modello = "C", Immagine = Image("pizza.jpg"),
+                Titolo = "La pizza del mese", Testo = "Bufala, pomodorini gialli e basilico fresco.",
+            },
+            new PromoConfig
+            {
+                Id = "demo2", Nome = "Dolce", Etichetta = "consiglio",
                 Titolo = "Il dolce della casa", Testo = "Tiramisù preparato ogni mattina: chiedilo a fine pasto.",
             },
             new PromoConfig
             {
-                Id = "demo2", Nome = "Serata", Etichetta = "settimana",
-                Titolo = "Giovedì sera, tigelle e crescentine", Testo = "Dalle 19:30, con i salumi e i formaggi del territorio.",
+                Id = "demo3", Nome = "Caffè", Etichetta = "settimana", Modello = "C", Immagine = Image("caffe.jpg"),
+                Titolo = "Caffè e dolce a 4 €", Testo = "Dal lunedì al venerdì, dopo pranzo.",
             },
             new PromoConfig
             {
-                Id = "demo3", Nome = "Registrazione", Etichetta = "cliente", Modello = "D",
+                Id = "demo4", Nome = "Registrazione", Etichetta = "cliente", Modello = "D",
                 Titolo = "Diventa cliente", Testo = "Uno sconto sulla prossima visita.",
                 Qr = "https://example.com/bluetech-display/registrati", QrDidascalia = "Inquadra e registrati",
             },
@@ -97,7 +138,7 @@ public static class DemoBundle
             new ShowcaseConfig
             {
                 Id = "demo", Nome = "Demo", Posti = [.. ShowcaseConfig.Places],
-                Elementi = [new() { Id = "demo1" }, new() { Id = "demo2" }, new() { Id = "demo3" }],
+                Elementi = [new() { Id = Image("aperitivo.jpg") }, new() { Id = "demo1" }, new() { Id = "demo2" }, new() { Id = "demo3" }, new() { Id = "demo4" }],
             },
         ];
         return settings;

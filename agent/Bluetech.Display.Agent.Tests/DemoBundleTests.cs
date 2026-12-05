@@ -28,7 +28,12 @@ public sealed class DemoBundleTests
             Assert.Equal("cfg", (string)cfg["t"]!);
             Assert.True((bool)cfg["screen"]!["receipt"]!["attivo"]!);          // lo scontrino digitale nel giro
             Assert.True((bool)cfg["screen"]!["receipt"]!["copiaCarta"]!);      // con il pulsante della copia
-            Assert.Equal(3, cfg["showcase"]!["attesa"]!["elementi"]!.AsArray().Count);
+            var items = cfg["showcase"]!["attesa"]!["elementi"]!.AsArray();
+            Assert.Equal(5, items.Count);                                       // le cinque slide, nessuna scartata
+            var images = items.Select(i => (string?)i!["media"]?["src"]).OfType<string>().ToList();
+            Assert.Equal(3, images.Count);                                      // le tre immagini, ognuna con il suo file
+            foreach (var src in images)
+                Assert.True(File.Exists(Path.Combine(folder, src.TrimStart('/'))), src);
             Assert.StartsWith("data:image/png;base64,", (string)demo["qr"]!);  // il QR del pagamento finto
         }
         finally

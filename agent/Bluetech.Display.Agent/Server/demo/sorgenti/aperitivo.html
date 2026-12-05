@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"></head><body>
+<svg width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1a3a"/><stop offset=".45" stop-color="#6b2a55"/><stop offset=".8" stop-color="#e2683f"/><stop offset="1" stop-color="#f4a25a"/></linearGradient>
+  <radialGradient id="sun" cx=".72" cy=".78" r=".45"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset=".4" stop-color="#ff9a52" stop-opacity=".35"/><stop offset="1" stop-color="#ff9a52" stop-opacity="0"/></radialGradient>
+  <linearGradient id="spritz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset=".6" stop-color="#ff7a1a"/><stop offset="1" stop-color="#d9480f"/></linearGradient>
+  <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".25" stop-color="#fff" stop-opacity=".08"/><stop offset=".8" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient>
+  <filter id="soft"><feGaussianBlur stdDeviation="22"/></filter>
+  <g id="glassShape">
+    <path d="M-150 -330 C -170 -120 -120 40 0 70 C 120 40 170 -120 150 -330 Z" fill="url(#glass)" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>
+    <path d="M-147 -200 C -150 -80 -100 35 0 60 C 100 35 150 -80 147 -200 Z" fill="url(#spritz)" opacity=".93"/>
+    <ellipse cx="0" cy="-200" rx="147" ry="16" fill="#ffc46b" opacity=".85"/>
+    <g fill="#fff" opacity=".28"><rect x="-90" y="-250" width="70" height="70" rx="14" transform="rotate(-14 -55 -215)"/><rect x="10" y="-235" width="66" height="66" rx="14" transform="rotate(18 43 -202)"/></g>
+    <g fill="#fff" opacity=".55"><circle cx="-60" cy="-60" r="5"/><circle cx="-30" cy="-110" r="4"/><circle cx="40" cy="-80" r="6"/><circle cx="70" cy="-140" r="4"/><circle cx="10" cy="-30" r="4"/><circle cx="-80" cy="-150" r="3"/></g>
+    <g transform="translate(95 -300) rotate(20)"><circle r="62" fill="#ff8c1a"/><circle r="52" fill="#ffc15c"/><g stroke="#ff9d2e" stroke-width="4"><line x1="-50" y1="0" x2="50" y2="0"/><line x1="0" y1="-50" x2="0" y2="50"/><line x1="-36" y1="-36" x2="36" y2="36"/><line x1="-36" y1="36" x2="36" y2="-36"/></g></g>
+    <rect x="-8" y="68" width="16" height="250" fill="#fff" opacity=".45"/>
+    <ellipse cx="0" cy="322" rx="110" ry="20" fill="#fff" opacity=".4"/>
+  </g>
+</defs>
+<rect width="1920" height="1080" fill="url(#sky)"/>
+<rect width="1920" height="1080" fill="url(#sun)"/>
+<g fill="#120f24" opacity=".55"><path d="M0 930 C 300 880 600 900 960 870 C 1300 845 1600 880 1920 860 L1920 1080 L0 1080 Z"/></g>
+<rect x="0" y="960" width="1920" height="120" fill="#1a0f1c" opacity=".75"/>
+<ellipse cx="1380" cy="980" rx="420" ry="40" fill="#000" opacity=".45" filter="url(#soft)"/>
+<use href="#glassShape" transform="translate(1250 640) rotate(-6)"/>
+<use href="#glassShape" transform="translate(1560 660) rotate(7) scale(.92)"/>
+<g font-family="Outfit" fill="#fff">
+  <text x="150" y="350" font-size="40" font-weight="600" letter-spacing="10" opacity=".85">TUTTI I GIORNI</text>
+  <text x="140" y="550" font-family="Cormorant" font-style="italic" font-size="230" font-weight="600">Aperitivo</text>
+  <text x="150" y="730" font-size="70" font-weight="300">dalle 18 alle 20</text>
+  <rect x="150" y="780" width="140" height="6" rx="3" fill="#ffb347"/>
+</g>
+</svg></body></html>

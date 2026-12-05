@@ -305,6 +305,12 @@ public final class MainActivity extends Activity {
             return "font/woff2";
         if (path.endsWith(".json"))
             return "application/json";
+        if (path.endsWith(".jpg"))
+            return "image/jpeg";
+        if (path.endsWith(".png"))
+            return "image/png";
+        if (path.endsWith(".webp"))
+            return "image/webp";
         return "application/octet-stream";
     }
 
@@ -508,7 +514,7 @@ public final class MainActivity extends Activity {
     private void showMenu() {
         String[] items = {
                 "Indirizzo dell'Agent e codice",
-                "Schermi",
+                hasSecondScreen() ? "Schermi" : "Schermo e dispositivo",
                 prefs.demo() ? "Spegni la modalità demo" : "Modalità demo, senza Agent",
                 "Ricarica la pagina",
                 "Scegli l'app della schermata Home",
@@ -568,7 +574,10 @@ public final class MainActivity extends Activity {
     private void showFirstRun() {
         if (isFinishing())
             return;
-        String[] items = {"Collega all'Agent", "Modalità demo, senza Agent", "Schermi"};
+        // Schermi solo se Android vede un secondo schermo: con uno solo non c'è niente da scegliere.
+        String[] items = hasSecondScreen()
+                ? new String[] {"Collega all'Agent", "Modalità demo, senza Agent", "Schermi"}
+                : new String[] {"Collega all'Agent", "Modalità demo, senza Agent"};
         dialog = new AlertDialog.Builder(this)
                 .setTitle("Bluetech Display " + BuildConfig.VERSION_NAME)
                 .setItems(items, (d, which) -> {
@@ -582,6 +591,11 @@ public final class MainActivity extends Activity {
                 .setCancelable(false)
                 .create();
         dialog.show();
+    }
+
+    /** Un secondo schermo dove il monitor può aprirsi: solo allora c'è uno schermo da scegliere. */
+    private boolean hasSecondScreen() {
+        return !Screens.secondary(this).isEmpty();
     }
 
     /** Accende o spegne la demo; spenta senza un Agent configurato, si torna alla prima configurazione. */
@@ -675,8 +689,17 @@ public final class MainActivity extends Activity {
         String current = prefs.screen();
         Display chosen = Screens.target(this, current);
         int here = currentDisplayId();
+        boolean choice = hasSecondScreen();
         for (Display display : Screens.all(this)) {
             boolean main = display.getDisplayId() == Display.DEFAULT_DISPLAY;
+            if (!choice) {
+                // Un solo schermo: si vede com'è, ma non c'è niente da scegliere.
+                TextView line = new TextView(this);
+                line.setText(describe(display, here) + (Screens.canHost(display) ? "" : "\nPrivato (di un'altra app)"));
+                line.setPadding(0, dp(6), 0, dp(6));
+                group.addView(line);
+                continue;
+            }
             if (!Screens.canHost(display)) {
                 TextView line = new TextView(this);
                 line.setText(describe(display, here) + "\nPrivato (di un'altra app): il monitor qui non si apre");
@@ -694,7 +717,7 @@ public final class MainActivity extends Activity {
             if (main ? current.isEmpty() : chosen != null && chosen.getDisplayId() == display.getDisplayId())
                 group.check(option.getId());
         }
-        if (!current.isEmpty() && chosen == null) {
+        if (choice && !current.isEmpty() && chosen == null) {
             // La scelta resta anche se lo schermo ora non c'è: al prossimo avvio con lo schermo collegato il monitor ci va.
             RadioButton missing = new RadioButton(this);
             missing.setId(View.generateViewId());
@@ -704,9 +727,17 @@ public final class MainActivity extends Activity {
             group.check(missing.getId());
         }
         TextView help = new TextView(this);
-        help.setText("Il monitor sta su un solo schermo, quello scelto. Su uno schermo diverso dal principale non prende mai "
-                + "la tastiera né il lettore di codici a barre, e sul vetro funziona solo il pulsante della copia di carta. "
-                + "Uno schermo senza un'app sua mostra una copia del principale.");
+        if (choice)
+            help.setText("Il monitor sta su un solo schermo, quello scelto. Su uno schermo diverso dal principale non prende mai "
+                    + "la tastiera né il lettore di codici a barre, e sul vetro funziona solo il pulsante della copia di carta. "
+                    + "Uno schermo senza un'app sua mostra una copia del principale.");
+        else
+            help.setText("Android vede un solo schermo: la scelta compare quando ne vede due. Se il dispositivo ha un secondo "
+                    + "schermo e qui non c'è, lo copia a livello hardware: va cercata un'impostazione del produttore, di "
+                    + "solito \"Estendi\" invece di \"Duplica\"."
+                    + (current.isEmpty() ? "" : "\n\nEra stato scelto uno schermo secondario, ora non collegato: il monitor "
+                    + "resta su questo, senza tastiera e con il solo pulsante della copia. \"Usa lo schermo principale\" "
+                    + "lo riporta come su un tablet."));
         help.setPadding(0, dp(12), 0, dp(12));
         TextView device = new TextView(this);
         device.setText(deviceInfo());
@@ -716,18 +747,30 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(padded(form));
 
-        dialog = new AlertDialog.Builder(this)
-                .setTitle("Schermi")
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(choice ? "Schermi" : "Schermo e dispositivo")
                 .setView(scroll)
-                .setPositiveButton("Usa questo schermo", null)
                 .setNegativeButton("Chiudi", (d, w) -> backToStart())
-                .setOnCancelListener(d -> backToStart())
-                .create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            View checked = group.findViewById(group.getCheckedRadioButtonId());
-            if (checked != null)
-                useScreen((String) checked.getTag());
-        }));
+                .setOnCancelListener(d -> backToStart());
+        if (choice)
+            builder.setPositiveButton("Usa questo schermo", null);
+        else if (!current.isEmpty())
+            builder.setPositiveButton("Usa lo schermo principale", null);
+        dialog = builder.create();
+        dialog.setOnShowListener(d -> {
+            Button use = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (use == null)
+                return;
+            use.setOnClickListener(v -> {
+                if (!choice) {
+                    useScreen(Prefs.MAIN_SCREEN);
+                    return;
+                }
+                View checked = group.findViewById(group.getCheckedRadioButtonId());
+                if (checked != null)
+                    useScreen((String) checked.getTag());
+            });
+        });
         dialog.show();
     }
 
