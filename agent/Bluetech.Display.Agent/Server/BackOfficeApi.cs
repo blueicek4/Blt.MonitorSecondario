@@ -272,7 +272,16 @@ public static class BackOfficeApi
             var seen = stats.LastSeen(d.Id);
             return (JsonNode)new JsonObject
             {
-                ["android"] = android.TryGetValue(d.Id, out var app) ? new JsonObject { ["schermi"] = app.Screens, ["su"] = app.On, ["virtuale"] = app.Virtual } : null,
+                ["android"] = android.TryGetValue(d.Id, out var app) ? new JsonObject
+                {
+                    ["schermi"] = app.Screens, ["su"] = app.On, ["virtuale"] = app.Virtual,
+                    ["nfc"] = app.Nfc is { } nfc ? new JsonObject
+                    {
+                        ["stato"] = nfc.State, ["hce"] = nfc.Hce,
+                        ["punto"] = nfc.Spot is { } spot ? new JsonObject { ["x"] = spot.X, ["y"] = spot.Y, ["r"] = spot.R } : null,
+                        ["lato"] = nfc.Side,
+                    } : null,
+                } : null,
                 ["id"] = d.Id,
                 ["nome"] = d.Nome,
                 ["cassa"] = d.Cassa,

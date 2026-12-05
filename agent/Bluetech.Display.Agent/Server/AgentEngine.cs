@@ -463,12 +463,32 @@ public sealed partial class AgentEngine(
         }
         // "virtuale" arriva dalla 1.5.2: le app più vecchie non lo mandano e lo schermo vale come fisico.
         var isVirtual = message["virtuale"] is JsonValue virtualValue && virtualValue.TryGetValue<bool>(out var v) && v;
-        var report = new AndroidReport(count, on, isVirtual);
+        var report = new AndroidReport(count, on, isVirtual, ReadNfc(message["nfc"]));
         if (client.Android == report)
             return;
         client.Android = report;
-        log.LogInformation("Schermo {Name}: l'app Android vede {Count} schermi, il monitor è sullo schermo {On}{Virtual}", client.Name, count, on,
-            isVirtual ? ", virtuale" : "");
+        log.LogInformation("Schermo {Name}: l'app Android vede {Count} schermi, il monitor è sullo schermo {On}{Virtual}{Nfc}", client.Name, count, on,
+            isVirtual ? ", virtuale" : "", report.Nfc is { } nfc ? $", NFC {nfc.State}{(nfc.Hce ? " con HCE" : "")}{(nfc.Spot != null || nfc.Side != null ? ", antenna trovata" : "")}" : "");
+    }
+
+    /// <summary>
+    /// L'NFC detto dall'app (dalla 1.5.3; le più vecchie non lo mandano). Uno stato sconosciuto vale come niente; un punto
+    /// o un lato che non tornano si scartano, il resto resta.
+    /// </summary>
+    internal static AndroidNfc? ReadNfc(JsonNode? node)
+    {
+        if (node is not JsonObject nfc || nfc["stato"] is not JsonValue stateValue || !stateValue.TryGetValue<string>(out var state)
+            || !AndroidNfc.States.Contains(state))
+            return null;
+        var hce = nfc["hce"] is JsonValue hceValue && hceValue.TryGetValue<bool>(out var h) && h;
+        NfcSpot? spot = null;
+        if (nfc["punto"] is JsonObject point && Fraction(point["x"]) is { } x && Fraction(point["y"]) is { } y && Fraction(point["r"]) is { } r && r > 0)
+            spot = new NfcSpot(Math.Round(x, 3), Math.Round(y, 3), Math.Round(r, 3));
+        var side = spot == null && nfc["lato"] is JsonValue sideValue && sideValue.TryGetValue<string>(out var s) && AndroidNfc.Sides.Contains(s) ? s : null;
+        return new AndroidNfc(state, hce, spot, side);
+
+        static double? Fraction(JsonNode? value) =>
+            value is JsonValue number && number.TryGetValue<double>(out var d) && double.IsFinite(d) && d is >= 0 and <= 1 ? d : null;
     }
 
     /// <summary>Lo stato dell'app Android degli schermi collegati che lo hanno mandato.</summary>

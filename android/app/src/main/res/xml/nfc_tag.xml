@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  L'etichetta NFC di tipo 4 (NfcTag): solo l'applicazione NDEF, quella che Android e iPhone cercano in un adesivo NFC.
+  Categoria "other", non "payment": non tocca la scelta dell'app di pagamento predefinita (Nexi).
+-->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/nfc_tag"
+    android:requireDeviceUnlock="false">
+    <aid-group
+        android:category="other"
+        android:description="@string/nfc_tag">
+        <aid-filter android:name="D2760000850101" />
+    </aid-group>
+</host-apdu-service>

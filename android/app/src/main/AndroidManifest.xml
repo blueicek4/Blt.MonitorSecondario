@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- La notifica fissa con Riavvia, Home e Chiudi (Controls): da Android 13 l'app la mostra solo con questo permesso. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+      Lo scontrino digitale via NFC: il POS fa da etichetta NFC (NfcTag) e il telefono del cliente ne legge il link. Non
+      obbligatorio: l'app si installa anche senza NFC, e menu › Trova l'NFC lo dice.
+    -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
 
     <!-- Menu › Schermi dice se ci sono Play Store, servizi Google e Nexi POS (da Android 11 vanno dichiarati qui). -->
     <queries>
@@ -50,6 +57,23 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!--
+          L'etichetta NFC: spenta di serie, l'app la accende solo quando serve (ora la ricerca dell'antenna). Esportata
+          perché la chiama il servizio NFC di Android, l'unico che ha BIND_NFC_SERVICE.
+        -->
+        <service
+            android:name=".NfcTag"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/nfc_tag" />
+        </service>
 
         <!-- Inviati dal sistema: non serve esporlo alle altre app. -->
         <receiver

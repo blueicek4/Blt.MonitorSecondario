@@ -251,6 +251,43 @@ public sealed class AgentAppTests
             report = (await agent.Status())["schermi"]!.AsArray().Single(s => (string)s!["id"]! == id)!["android"];
         }
         Assert.True((bool)report!["virtuale"]!);
+        Assert.Null(report["nfc"]);   // un'app 1.5.2 non lo dice
+
+        // Dalla 1.5.3 anche l'NFC: c'è, l'app può fare da etichetta, e dove la ricerca ha trovato l'antenna.
+        await Send(socket, new JsonObject
+        {
+            ["t"] = "android", ["schermi"] = 2, ["su"] = "secondario", ["virtuale"] = true,
+            ["nfc"] = new JsonObject { ["stato"] = "attivo", ["hce"] = true, ["punto"] = new JsonObject { ["x"] = 0.625, ["y"] = 0.4, ["r"] = 0.18 } },
+        });
+        for (var i = 0; i < 100 && report!["nfc"] == null; i++)
+        {
+            await Task.Delay(20);
+            report = (await agent.Status())["schermi"]!.AsArray().Single(s => (string)s!["id"]! == id)!["android"];
+        }
+        var nfc = report!["nfc"]!;
+        Assert.Equal(("attivo", true), ((string)nfc["stato"]!, (bool)nfc["hce"]!));
+        Assert.Equal((0.625, 0.4, 0.18), ((double)nfc["punto"]!["x"]!, (double)nfc["punto"]!["y"]!, (double)nfc["punto"]!["r"]!));
+        Assert.Null(nfc["lato"]);
+    }
+
+    [Fact]
+    public void The_nfc_report_keeps_what_makes_sense_and_drops_the_rest()
+    {
+        JsonObject Nfc(string state, JsonNode? point = null, string? side = null, bool hce = true) =>
+            new() { ["stato"] = state, ["hce"] = hce, ["punto"] = point, ["lato"] = side };
+
+        Assert.Null(Server.AgentEngine.ReadNfc(null));
+        Assert.Null(Server.AgentEngine.ReadNfc(Nfc("acceso")));   // stato sconosciuto
+        Assert.Equal(new Server.AndroidNfc("assente", false), Server.AgentEngine.ReadNfc(Nfc("assente", hce: false)));
+        Assert.Equal(new Server.AndroidNfc("attivo", true, new Server.NfcSpot(0.333, 0.5, 0.2)),
+            Server.AgentEngine.ReadNfc(Nfc("attivo", new JsonObject { ["x"] = 0.33333, ["y"] = 0.5, ["r"] = 0.2 })));
+        // Un punto fuori dallo schermo, senza raggio o scritto male si scarta; lo stato resta.
+        Assert.Equal(new Server.AndroidNfc("attivo", true), Server.AgentEngine.ReadNfc(Nfc("attivo", new JsonObject { ["x"] = 1.4, ["y"] = 0.5, ["r"] = 0.2 })));
+        Assert.Equal(new Server.AndroidNfc("attivo", true), Server.AgentEngine.ReadNfc(Nfc("attivo", new JsonObject { ["x"] = 0.4, ["y"] = 0.5, ["r"] = 0 })));
+        Assert.Equal(new Server.AndroidNfc("attivo", true), Server.AgentEngine.ReadNfc(Nfc("attivo", new JsonObject { ["x"] = "metà", ["y"] = 0.5, ["r"] = 0.2 })));
+        // L'antenna nella cornice: il lato, solo tra quelli previsti.
+        Assert.Equal(new Server.AndroidNfc("spento", true, Side: "sotto"), Server.AgentEngine.ReadNfc(Nfc("spento", side: "sotto")));
+        Assert.Equal(new Server.AndroidNfc("attivo", true), Server.AgentEngine.ReadNfc(Nfc("attivo", side: "dietro")));
     }
 
     [Fact]

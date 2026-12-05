@@ -11,7 +11,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
-import android.nfc.NfcAdapter;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,6 +26,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -56,7 +56,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -79,6 +81,8 @@ import java.util.Locale;
  * chiude: con due schermi è l'unico modo comodo dalla cassa.</li>
  * <li>lo schermo si può scegliere anche dal back office dell'Agent (Schermi › Sul POS Android): la pagina lo passa all'app
  * (window.BluetechDisplayApp), che si sposta e dice all'Agent dov'è.</li>
+ * <li>menu › Trova l'NFC: dove si legge il telefono sullo schermo del monitor (NfcFinder), per lo scontrino via NFC; lo
+ * stato dell'NFC e il punto trovato vanno all'Agent con lo schermo.</li>
  * </ul>
  */
 public final class MainActivity extends Activity {
@@ -113,11 +117,14 @@ public final class MainActivity extends Activity {
     private int wrongPins;
     private long lockedUntil;
     private AlertDialog dialog;
+    /** La ricerca dell'antenna NFC in corso (o finita, con il risultato ancora sullo schermo); null se non c'è. */
+    private NfcFinder finder;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = new Prefs(this);
+        NfcTag.off(this);   // accesa solo durante una ricerca: se l'app si è chiusa a metà, si spegne qui
         if (Controls.CLOSE.equals(getIntent().getAction())) {   // Chiudi dalla notifica con il monitor già chiuso
             close();
             return;
@@ -180,6 +187,7 @@ public final class MainActivity extends Activity {
             return;
         if (dialog != null && dialog.isShowing())
             dialog.dismiss();
+        stopNfcFinder();
         // Dalla notifica Android può portare il monitor sullo schermo della cassa: lo si rimette al suo posto, da capo.
         if (chosenDisplayId() != currentDisplayId() || prefs.secondScreen() != secondScreen) {
             reopenOn(chosenDisplayId());
@@ -366,11 +374,25 @@ public final class MainActivity extends Activity {
             reopenOn(chosenDisplayId());
             return;
         }
+        reportToAgent();
+    }
+
+    /**
+     * Quello che l'app vede, per il back office dell'Agent: quanti schermi, dov'è il monitor, se lo schermo è virtuale e
+     * l'NFC (stato, HCE, il punto trovato). Dopo ogni cfg e dopo una ricerca dell'NFC; solo alla pagina dell'Agent.
+     */
+    private void reportToAgent() {
+        if (isFinishing() || web == null || prefs.demo())
+            return;
+        String url = web.getUrl();
+        if (url == null || !sameAgent(Uri.parse(url)))
+            return;
         int screens = Math.min(8, 1 + Screens.secondary(this).size());
         String on = currentDisplayId() == Display.DEFAULT_DISPLAY ? Prefs.AGENT_MAIN : Prefs.AGENT_SECONDARY;
+        String nfc = Nfc.report(this, prefs, currentDisplay(), root.getWidth(), root.getHeight()).toString();
         web.evaluateJavascript(String.format(Locale.ROOT,
-                "window.btAndroidScreen && window.btAndroidScreen({schermi:%d,su:'%s',virtuale:%b})", screens, on,
-                Screens.streamed(currentDisplay())), null);
+                "window.btAndroidScreen && window.btAndroidScreen({schermi:%d,su:'%s',virtuale:%b,nfc:%s})", screens, on,
+                Screens.streamed(currentDisplay()), nfc), null);
     }
 
     private void load() {
@@ -498,6 +520,7 @@ public final class MainActivity extends Activity {
      */
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        boolean menu = false;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN && event.getX() < dp(CORNER_DP) && event.getY() < dp(CORNER_DP)) {
             long now = SystemClock.elapsedRealtime();
             if (cornerTaps == 0 || now - firstCornerTap > CORNER_WINDOW_MS) {
@@ -506,9 +529,21 @@ public final class MainActivity extends Activity {
             }
             if (++cornerTaps >= CORNER_TAPS) {
                 cornerTaps = 0;
-                askPin();
+                menu = true;
             }
         }
+        if (finder != null) {
+            // Durante la ricerca il telefono appoggiato al vetro può sembrare un tocco: la pagina non riceve niente, i
+            // cinque tocchi nell'angolo la interrompono.
+            if (menu) {
+                stopNfcFinder();
+                hideSystemBars();
+                Toast.makeText(this, "Ricerca dell'NFC interrotta", Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        }
+        if (menu)
+            askPin();
         if (!secondScreen)
             return super.dispatchTouchEvent(event);
         shieldTap(event);
@@ -669,46 +704,164 @@ public final class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] items = {
-                "Indirizzo dell'Agent e PIN",
-                hasSecondScreen() ? "Schermi" : "Schermo e dispositivo",
-                prefs.demo() ? "Spegni la modalità demo" : "Modalità demo, senza Agent",
-                "Ricarica la pagina",
-                "Scegli l'app della schermata Home",
-                "Impostazioni di Android",
-                "Esci dall'app",
-        };
+        List<String> items = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        items.add("Indirizzo dell'Agent e PIN");
+        actions.add(() -> showSettings(!prefs.hasPin()));
+        items.add(hasSecondScreen() ? "Schermi" : "Schermo e dispositivo");
+        actions.add(this::showScreens);
+        items.add("Trova l'NFC sullo schermo");
+        actions.add(this::findNfc);
+        items.add(prefs.demo() ? "Spegni la modalità demo" : "Modalità demo, senza Agent");
+        actions.add(() -> useDemo(!prefs.demo()));
+        items.add("Ricarica la pagina");
+        actions.add(() -> {
+            retrySeconds = 5;
+            load();
+        });
+        items.add("Scegli l'app della schermata Home");
+        actions.add(() -> open(Settings.ACTION_HOME_SETTINGS));
+        items.add("Impostazioni di Android");
+        actions.add(() -> open(Settings.ACTION_SETTINGS));
+        items.add("Esci dall'app");
+        actions.add(this::close);
         dialog = new AlertDialog.Builder(this)
                 .setTitle("Bluetech Display " + BuildConfig.VERSION_NAME)
-                .setItems(items, (d, which) -> {
-                    switch (which) {
-                        case 0:
-                            showSettings(!prefs.hasPin());
-                            break;
-                        case 1:
-                            showScreens();
-                            break;
-                        case 2:
-                            useDemo(!prefs.demo());
-                            break;
-                        case 3:
-                            retrySeconds = 5;
-                            load();
-                            break;
-                        case 4:
-                            open(Settings.ACTION_HOME_SETTINGS);
-                            break;
-                        case 5:
-                            open(Settings.ACTION_SETTINGS);
-                            break;
-                        default:
-                            close();
-                            break;
-                    }
-                })
+                .setItems(items.toArray(new String[0]), (d, which) -> actions.get(which).run())
                 .setNegativeButton("Chiudi", (d, w) -> hideSystemBars())
                 .create();
         dialog.show();
+    }
+
+    /**
+     * Prima della ricerca dell'antenna: senza NFC di Android o senza HCE non c'è niente da cercare; con l'NFC spento si
+     * va alle impostazioni. Poi si spiega cosa fare e si parte.
+     */
+    private void findNfc() {
+        String state = Nfc.state(this);
+        String problem = Nfc.ABSENT.equals(state)
+                ? "Android non vede un NFC su questo dispositivo. Se lo schermo ha un lettore, lo usa il POS (o un'app di "
+                + "pagamento) per conto suo: lo scontrino via NFC qui non si può fare."
+                : Nfc.hce(this) ? null
+                : "L'NFC c'è, ma Android non lascia alle app fare da etichetta NFC (HCE): lo scontrino via NFC qui non si "
+                + "può fare.";
+        if (problem != null) {
+            dialog = new AlertDialog.Builder(this)
+                    .setTitle("Trova l'NFC sullo schermo")
+                    .setMessage(problem)
+                    .setPositiveButton("OK", (d, w) -> hideSystemBars())
+                    .create();
+            dialog.show();
+            return;
+        }
+        if (Nfc.OFF.equals(state)) {
+            dialog = new AlertDialog.Builder(this)
+                    .setTitle("L'NFC è spento")
+                    .setMessage("Accendilo nelle impostazioni di Android, poi torna qui e rifai la ricerca.")
+                    .setPositiveButton("Impostazioni NFC", (d, w) -> open(Settings.ACTION_NFC_SETTINGS))
+                    .setNegativeButton("Annulla", (d, w) -> hideSystemBars())
+                    .create();
+            dialog.show();
+            return;
+        }
+        dialog = new AlertDialog.Builder(this)
+                .setTitle("Trova l'NFC sullo schermo")
+                .setMessage("Serve un telefono Android sbloccato, con l'NFC acceso. Su questo schermo si illuminano dei "
+                        + "riquadri, uno alla volta: appoggia il telefono su quello illuminato e seguilo. Dura circa "
+                        + NfcFinder.seconds(root.getWidth() >= root.getHeight()) + " secondi e non serve toccare lo schermo."
+                        + "\n\nNon farlo durante un pagamento: per la prova il POS fa da etichetta NFC."
+                        + "\n\nPer interrompere: cinque tocchi nell'angolo in alto a sinistra, o Home nella notifica.")
+                .setPositiveButton("Inizia", (d, w) -> startNfcFinder())
+                .setNegativeButton("Annulla", (d, w) -> hideSystemBars())
+                .create();
+        dialog.show();
+    }
+
+    private void startNfcFinder() {
+        stopNfcFinder();
+        // Un testo, non un link: sul telefono del tecnico non si apre niente a ogni riquadro.
+        NfcTag.on(this, Type4Tag.text("Bluetech Display: prova dell'NFC riuscita", "it"));
+        finder = new NfcFinder(this, this::nfcFound);
+        root.addView(finder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        hideSystemBars();
+        finder.start();
+    }
+
+    /** Toglie la ricerca dallo schermo e spegne l'etichetta. */
+    private void stopNfcFinder() {
+        if (finder == null)
+            return;
+        finder.stop();
+        root.removeView(finder);
+        finder = null;
+        NfcTag.off(this);
+    }
+
+    /**
+     * La ricerca è finita: il punto resta disegnato e il dialogo, dalla parte opposta, chiede se salvarlo. Se il telefono
+     * non si è mai letto, l'antenna può essere nella cornice o nella base: si sceglie il lato.
+     */
+    private void nfcFound(NfcGrid.Result result) {
+        NfcTag.off(this);
+        if (isFinishing() || finder == null)
+            return;
+        if (dialog != null && dialog.isShowing())
+            dialog.dismiss();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setCancelable(false);
+        if (result == null) {
+            builder.setTitle("NFC non trovato")
+                    .setMessage("Il telefono non si è letto su nessun riquadro. Controlla che sia sbloccato e con l'NFC "
+                            + "acceso, e rifai. Se l'antenna è nella cornice o nella base, fuori dallo schermo, scegli da che parte.")
+                    .setPositiveButton("Rifai", (d, w) -> startNfcFinder())
+                    .setNeutralButton("Fuori dallo schermo", (d, w) -> chooseNfcSide())
+                    .setNegativeButton("Annulla", (d, w) -> {
+                        stopNfcFinder();
+                        hideSystemBars();
+                    });
+        } else {
+            Display display = currentDisplay();
+            int width = root.getWidth();
+            int height = root.getHeight();
+            builder.setTitle("NFC trovato")
+                    .setMessage(String.format(Locale.ITALY, "Il telefono si legge nel cerchio: %.0f%% da sinistra, %.0f%% dall'alto.",
+                            result.x * 100, result.y * 100)
+                            + (result.rough ? "\n\nSi legge su gran parte dello schermo (" + result.cells + " riquadri): il "
+                            + "punto è indicativo. Rifai tenendo il telefono più staccato dal vetro." : "")
+                            + "\n\nSalvalo: lo scontrino via NFC inviterà il cliente ad avvicinare il telefono lì.")
+                    .setPositiveButton("Salva", (d, w) -> saveNfcSpot(Nfc.spot(result.x, result.y, result.radius, display, width, height)))
+                    .setNeutralButton("Rifai", (d, w) -> startNfcFinder())
+                    .setNegativeButton("Annulla", (d, w) -> {
+                        stopNfcFinder();
+                        hideSystemBars();
+                    });
+        }
+        dialog = builder.create();
+        Window window = dialog.getWindow();
+        if (window != null && result != null)
+            window.setGravity(result.y < 0.5f ? Gravity.BOTTOM : Gravity.TOP);
+        dialog.show();
+    }
+
+    private void chooseNfcSide() {
+        String[] labels = {"Sopra lo schermo", "Sotto lo schermo", "A sinistra dello schermo", "A destra dello schermo"};
+        dialog = new AlertDialog.Builder(this)
+                .setTitle("Dov'è l'antenna?")
+                .setCancelable(false)
+                .setItems(labels, (d, which) -> saveNfcSpot(Nfc.side(Nfc.SIDES[which], currentDisplay(), root.getWidth(), root.getHeight())))
+                .setNegativeButton("Annulla", (d, w) -> {
+                    stopNfcFinder();
+                    hideSystemBars();
+                })
+                .create();
+        dialog.show();
+    }
+
+    private void saveNfcSpot(org.json.JSONObject spot) {
+        prefs.saveNfcSpot(spot);
+        stopNfcFinder();
+        hideSystemBars();
+        Toast.makeText(this, "Posizione dell'NFC salvata", Toast.LENGTH_SHORT).show();
+        reportToAgent();
     }
 
     /** Una pagina delle impostazioni di Android; alcuni tablet non hanno quella della schermata Home. */
@@ -1004,8 +1157,7 @@ public final class MainActivity extends Activity {
                 .append("\nAndroid ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(')');
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
             text.append(": per due app su due schermi serve Android 10");
-        NfcAdapter nfc = NfcAdapter.getDefaultAdapter(this);
-        text.append("\nNFC di Android: ").append(nfc == null ? "assente" : nfc.isEnabled() ? "presente e attivo" : "presente, spento")
+        text.append('\n').append(Nfc.describe(this, prefs, currentDisplay(), root.getWidth(), root.getHeight()))
                 .append("\nPlay Store: ").append(installed("com.android.vending") ? "sì" : "no")
                 .append("\nServizi Google: ").append(installed("com.google.android.gms") ? "sì" : "no")
                 .append("\nNexi POS: ").append(installed("it.nexi.mpos") || installed("it.nexi.mpos.enterprise") ? "installata" : "non installata");
@@ -1080,6 +1232,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        stopNfcFinder();
         if (dialog != null)
             dialog.dismiss();
         if (web != null)

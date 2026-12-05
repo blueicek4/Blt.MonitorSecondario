@@ -238,7 +238,21 @@ public sealed class DisplayHub(ILogger<DisplayHub> log)
 }
 
 /// <summary>L'app Android: gli schermi dove il monitor può aprirsi (1 o 2) e quello dov'è ("principale" o "secondario").</summary>
-public sealed record AndroidReport(int Screens, string On, bool Virtual = false);
+public sealed record AndroidReport(int Screens, string On, bool Virtual = false, AndroidNfc? Nfc = null);
+
+/// <summary>
+/// L'NFC del POS Android per lo scontrino digitale (dalla 1.5.3): "assente", "spento" o "attivo"; se Android lascia all'app
+/// fare da etichetta (HCE); dove la ricerca a griglia ha trovato l'antenna sullo schermo del monitor (centro e raggio in
+/// frazioni dello schermo) o, se è nella cornice, da che parte ("sopra", "sotto", "sinistra", "destra").
+/// </summary>
+public sealed record AndroidNfc(string State, bool Hce, NfcSpot? Spot = null, string? Side = null)
+{
+    public static readonly string[] States = ["assente", "spento", "attivo"];
+    public static readonly string[] Sides = ["sopra", "sotto", "sinistra", "destra"];
+}
+
+/// <summary>Il centro (frazioni della larghezza e dell'altezza) e il raggio (frazione del lato corto) dell'antenna.</summary>
+public sealed record NfcSpot(double X, double Y, double R);
 
 public sealed class DisplayClient(long id, WebSocket socket, string remote)
 {

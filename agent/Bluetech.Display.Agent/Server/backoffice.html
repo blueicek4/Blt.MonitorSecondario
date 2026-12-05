@@ -2340,6 +2340,22 @@ function androidScreenStatus(choice, app) {
   return app.virtuale ? text + " È uno schermo virtuale, che il POS porta al pannello comprimendolo: le foto dell'attesa cambiano con un taglio netto, senza zoom." : text;
 }
 
+/** L'NFC del POS Android (dall'app 1.5.3): se c'è, se l'app può fare da etichetta e dove ha trovato l'antenna. */
+function androidNfcStatus(app) {
+  const nfc = app && app.nfc;
+  if (!nfc) return null;
+  if (nfc.stato === "assente") return "NFC: Android non ne vede uno su questo dispositivo.";
+  if (!nfc.hce) return "NFC: c'è, ma Android non lascia alle app fare da etichetta NFC: lo scontrino via NFC qui non si può fare.";
+  const off = nfc.stato === "spento" ? " È spento nelle impostazioni di Android." : "";
+  if (nfc.punto) return "NFC: l'app può fare da etichetta; l'antenna è sullo schermo del monitor, a " + Math.round(nfc.punto.x * 100) + "% da sinistra e " + Math.round(nfc.punto.y * 100) + "% dall'alto." + off;
+  if (nfc.lato) return "NFC: l'app può fare da etichetta; l'antenna è fuori dallo schermo, " + nfc.lato + "." + off;
+  return "NFC: l'app può fare da etichetta, ma l'antenna non è ancora stata cercata: sul POS, menu › Trova l'NFC sullo schermo." + off;
+}
+
+function androidStatus(choice, app) {
+  return [androidScreenStatus(choice, app), androidNfcStatus(app)].filter(Boolean).join(" ");
+}
+
 function screenPanel(s, st) {
   const d = S.screenDraft;
   const b = brand().Schermo;
@@ -2356,9 +2372,9 @@ function screenPanel(s, st) {
         : el("div", { class: "field" }, el("span", { class: "label" }, "Copia di carta su"), el("b", {}, d.Stampante ? printerName(d.Stampante) : "nessuna stampante"))),
     el("div", { class: "grid3" },
       tech ? field("Sul POS Android con due schermi", el("select", { onchange: (e) => { d.SchermoAndroid = e.target.value || null; saveScreen(); } },
-          ANDROID_SCREENS.map(([k, l]) => el("option", { value: k, selected: k === (d.SchermoAndroid || "") }, l))), androidScreenStatus(d.SchermoAndroid, st.android))
+          ANDROID_SCREENS.map(([k, l]) => el("option", { value: k, selected: k === (d.SchermoAndroid || "") }, l))), androidStatus(d.SchermoAndroid, st.android))
         : el("div", { class: "field" }, el("span", { class: "label" }, "Sul POS Android con due schermi"), el("b", {}, word(ANDROID_SCREENS, d.SchermoAndroid || "")),
-          el("span", { class: "hint" }, androidScreenStatus(d.SchermoAndroid, st.android)))),
+          el("span", { class: "hint" }, androidStatus(d.SchermoAndroid, st.android)))),
     el("h2", {}, "Solo per questo schermo"),
     el("div", { class: "ovr" },
       overrideRow("Disposizione", "Disposizione", LAYOUTS.slice(1), "automatica", "calcolata dal rapporto dei lati"),

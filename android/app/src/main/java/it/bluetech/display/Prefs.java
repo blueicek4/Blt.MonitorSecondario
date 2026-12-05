@@ -5,6 +5,9 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.util.Base64;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.security.SecureRandom;
 import java.security.spec.KeySpec;
 
@@ -70,6 +73,25 @@ final class Prefs {
 
     void saveAgentScreen(String choice) {
         store.edit().putString("agentScreen", choice).apply();
+    }
+
+    /**
+     * Dove la ricerca a griglia ha trovato l'antenna NFC sullo schermo del monitor (Nfc.spot o Nfc.side), null se non
+     * l'ha mai cercata.
+     */
+    JSONObject nfcSpot() {
+        String value = store.getString("nfcSpot", "");
+        if (value.isEmpty())
+            return null;
+        try {
+            return new JSONObject(value);
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    void saveNfcSpot(JSONObject spot) {
+        store.edit().putString("nfcSpot", spot == null ? "" : spot.toString()).apply();
     }
 
     boolean configured() {

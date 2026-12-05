@@ -2269,9 +2269,10 @@ function androidScreen(m) {
   root.classList.toggle("netto", streamedScreen());   // il monitor può essersi spostato su un altro schermo senza ricaricare
 }
 
+// Dalla 1.5.3 anche l'NFC: se c'è, se l'app può fare da etichetta (HCE) e dove la ricerca ha trovato l'antenna.
 window.btAndroidScreen = (report) => {
   if (!report || !socket || socket.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify({ t: "android", schermi: report.schermi, su: report.su, virtuale: !!report.virtuale }));
+  socket.send(JSON.stringify({ t: "android", schermi: report.schermi, su: report.su, virtuale: !!report.virtuale, nfc: report.nfc || undefined }));
 };
 
 // Dalla 1.5.2 l'app dice se il monitor è su uno schermo virtuale (il Nebullar lo porta al pannello comprimendolo): lì

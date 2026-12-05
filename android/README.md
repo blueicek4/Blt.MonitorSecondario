@@ -34,6 +34,7 @@ non risponde.
 | Configurazione, ricarica, uscita | **cinque tocchi di fila nell'angolo in alto a sinistra**, poi il PIN. Dopo 5 PIN errati, 60 secondi di blocco |
 | Cambiare l'Agent o il PIN | menu › Indirizzo dell'Agent e PIN |
 | Vedere gli schermi e scegliere quello del monitor | menu › Schermi (con un solo schermo: "Schermo e dispositivo", senza scelta) |
+| Trovare l'antenna NFC sullo schermo del monitor | menu › Trova l'NFC sullo schermo (sotto) |
 | Accendere o spegnere la demo | menu › Modalità demo, senza Agent |
 | Tornare alla schermata Home di prima | menu › Scegli l'app della schermata Home |
 | Riavviare, tornare alla pagina iniziale, chiudere | la **notifica fissa** "Bluetech Display" nell'elenco delle notifiche: **Riavvia**, **Home**, **Chiudi** |
@@ -63,8 +64,8 @@ un'app sua mostra una copia del principale (per questo il Menu App compare su tu
 uno schermo preciso.
 
 1. Installa e configura come sopra, poi menu › **Schermi**. Elenca gli schermi che Android vede (numero, nome,
-   risoluzione, acceso o spento, dove c'è il monitor) e qualche dato del dispositivo: versione di Android, NFC, Play
-   Store, servizi Google, Nexi POS. Scegli lo schermo del cliente e tocca **Usa questo schermo**: il monitor si riapre
+   risoluzione, acceso o spento, dove c'è il monitor) e qualche dato del dispositivo: versione di Android, NFC (se c'è,
+   se l'app può fare da etichetta, dove l'ha trovato la ricerca), Play Store, servizi Google, Nexi POS. Scegli lo schermo del cliente e tocca **Usa questo schermo**: il monitor si riapre
    là. La scelta c'è solo se Android vede due schermi: con uno solo la voce diventa **Schermo e dispositivo** e mostra
    gli stessi dati senza niente da scegliere. Vuol dire che Android non vede il secondo schermo come schermo a sé (lo
    copia a livello hardware): serve un'impostazione del produttore, di solito "Estendi" invece di "Duplica".
@@ -114,6 +115,42 @@ Lo schermo del monitor si può scegliere anche dall'Agent, senza toccare il POS:
   scelta del vecchio Agent si dimentica.
 - La pagina dell'Agent parla con l'app solo per questo (`window.BluetechDisplayApp.useScreen`): l'app accetta la
   chiamata solo dalla pagina dell'Agent configurato, mai nella demo.
+
+## Dov'è l'NFC dello schermo (per lo scontrino via NFC)
+
+Lo scontrino digitale potrà passare anche via NFC: il cliente avvicina il telefono allo schermo e gli si apre il link
+del PDF, come con un adesivo NFC (Android e iPhone lo aprono senza app). Per invitarlo ad avvicinare il telefono nel punto
+giusto serve sapere dov'è l'antenna, e Android quasi mai lo dice (solo da Android 14, e pochi produttori lo compilano;
+sul Nebullar l'antenna è nel display del cliente). Dalla 1.5.3 l'app la cerca; il passaggio dello scontrino arriva dopo.
+
+1. Menu › **Trova l'NFC sullo schermo**. Prima controlla che Android abbia l'NFC, che sia acceso e che lasci alle app
+   fare da etichetta NFC (HCE); se manca qualcosa lo dice e non parte.
+2. Serve un telefono Android sbloccato, con l'NFC acceso. Sullo schermo del monitor si illuminano dei riquadri uno alla
+   volta (4 × 3 in orizzontale, 3 × 4 in verticale, a serpentina), 3 secondi l'uno: si appoggia il telefono con il dorso
+   sul riquadro illuminato e lo si segue. Il primo secondo su ogni riquadro serve a spostarsi e non conta. Dura circa 45
+   secondi, non serve toccare lo schermo; il riquadro diventa verde dove il telefono si legge.
+3. Intanto il POS fa da etichetta NFC: il telefono la legge e il POS sa in quel momento quale riquadro era acceso. Ogni
+   riquadro si controlla una ventina di volte: quanto più spesso il telefono si legge lì, tanto più pesa. Il punto è la
+   media pesata dei riquadri letti, così un riquadro al bordo del campo, letto a tratti, lo sposta di poco. Nell'etichetta
+   c'è anche il numero del riquadro ("NFC letto sul riquadro 5 di 12"): un testo, non un link, così sul telefono non si apre
+   niente; i telefoni che mostrano le etichette (o un'app come NFC Tools) lo fanno vedere.
+4. Alla fine il punto resta disegnato con un cerchio e un dialogo, dalla parte opposta, chiede **Salva**, **Rifai** o
+   **Annulla**. Se il telefono si legge su più di un terzo dei riquadri il punto è solo indicativo: conviene rifare
+   tenendo il telefono un po' staccato dal vetro. Se non si legge da nessuna parte, l'antenna può essere nella cornice o
+   nella base: **Fuori dallo schermo** e si sceglie il lato.
+5. Per interrompere: cinque tocchi nell'angolo in alto a sinistra, o **Home** nella notifica. Durante la ricerca la
+   pagina non riceve tocchi (il telefono appoggiato al vetro può sembrarne uno).
+
+- Il punto vale per lo schermo e il verso in cui è stato cercato: se il monitor va su un altro schermo, o lo schermo si
+  gira, va cercato di nuovo. Menu › Schermi dice se c'è ("Antenna sullo schermo del monitor").
+- La precisione dipende anche dal telefono usato: l'antenna NFC dei telefoni è in punti diversi del dorso (vicino alle
+  fotocamere o al centro), qualche centimetro di differenza. Il cerchio copre almeno mezzo riquadro.
+- L'app manda all'Agent lo stato dell'NFC e il punto trovato: il back office lo scrive nella scheda dello schermo, sotto
+  "Sul POS Android con due schermi".
+- **Nexi**: l'etichetta NFC dell'app è spenta di serie e si accende solo durante la ricerca (dopo, solo mentre lo scontrino
+  è sullo schermo). È registrata come "altro", non come pagamento: non cambia l'app di pagamento predefinita. Le app che
+  leggono le carte con la modalità lettore di Android, come fanno di norma i SoftPOS, spengono l'emulazione mentre leggono;
+  per Nexi va comunque verificato sul POS. La ricerca non va fatta durante un pagamento.
 
 ## Modalità demo
 
