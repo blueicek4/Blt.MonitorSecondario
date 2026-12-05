@@ -9,6 +9,8 @@
     -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- La notifica fissa con Riavvia, Home e Chiudi (Controls): da Android 13 l'app la mostra solo con questo permesso. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Menu › Schermi dice se ci sono Play Store, servizi Google e Nexi POS (da Android 11 vanno dichiarati qui). -->
     <queries>

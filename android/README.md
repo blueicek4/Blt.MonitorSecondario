@@ -34,6 +34,15 @@ non risponde.
 | Vedere gli schermi e scegliere quello del monitor | menu › Schermi (con un solo schermo: "Schermo e dispositivo", senza scelta) |
 | Accendere o spegnere la demo | menu › Modalità demo, senza Agent |
 | Tornare alla schermata Home di prima | menu › Scegli l'app della schermata Home |
+| Riavviare, tornare alla pagina iniziale, chiudere | la **notifica fissa** "Bluetech Display" nell'elenco delle notifiche: **Riavvia**, **Home**, **Chiudi** |
+
+- **La notifica fissa** resta nell'elenco delle notifiche finché il monitor è aperto, senza suoni né banner:
+  - **Riavvia** chiude il monitor e lo riapre da capo sul suo schermo;
+  - **Home** chiude i dialoghi aperti e ricarica la pagina iniziale (l'attesa del cliente, o la demo da capo);
+  - **Chiudi** chiude il monitor e toglie la notifica. Si riapre dall'icona e, con due schermi, alla prossima accensione.
+
+  I pulsanti non chiedono il codice di accesso: chi usa la cassa può chiudere il monitor. Da Android 13 la notifica
+  compare solo se al primo avvio si consente "Notifiche"; senza, il monitor si chiude dal menu › Esci dall'app.
 
 - **Schermo intero e sempre acceso** mentre l'app è aperta; le barre di sistema compaiono solo scorrendo dal bordo.
 - Il tasto Indietro non esce. Si aprono solo le pagine dell'Agent: un link verso un altro sito non si apre.

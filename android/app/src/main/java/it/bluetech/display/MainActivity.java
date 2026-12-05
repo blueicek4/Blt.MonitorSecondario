@@ -1,5 +1,6 @@
 package it.bluetech.display;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -71,6 +72,8 @@ import java.util.Locale;
  * della copia di carta.</li>
  * <li>la modalità demo mostra il monitor con un conto di esempio senza Agent e senza rete: la pagina del cliente è
  * nell'APK (asset demo/, esportati dall'Agent dello stesso commit) e gira come l'anteprima del back office.</li>
+ * <li>una notifica fissa nell'elenco delle notifiche (Controls) riavvia il monitor, lo riporta alla pagina iniziale o lo
+ * chiude: con due schermi è l'unico modo comodo dalla cassa.</li>
  * </ul>
  */
 public final class MainActivity extends Activity {
@@ -84,6 +87,7 @@ public final class MainActivity extends Activity {
     /** L'indirizzo riservato da Android alle pagine dell'app: non va mai in rete, le risposte sono gli asset demo/. */
     private static final String DEMO_HOST = "appassets.androidplatform.net";
     private static final String DEMO_URL = "https://" + DEMO_HOST + "/cliente.html?anteprima=demo";
+    private static final int REQUEST_NOTIFICATIONS = 1;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable retry = this::load;
@@ -109,6 +113,10 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = new Prefs(this);
+        if (Controls.CLOSE.equals(getIntent().getAction())) {   // Chiudi dalla notifica con il monitor già chiuso
+            close();
+            return;
+        }
         secondScreen = prefs.secondScreen();
         if (secondScreen && moveToChosenScreen())
             return;
@@ -131,15 +139,98 @@ public final class MainActivity extends Activity {
         createWebView();
         root.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        showControls();
 
         if (prefs.configured() || prefs.demo()) {
             load();
-            if (secondScreen)
-                handler.post(this::askOverlayPermission);
         } else {
             showStatus("Bluetech Display\n\nPrima configurazione");
             handler.post(this::showFirstRun);
         }
+        handler.post(this::askNotificationPermission);
+    }
+
+    /** I pulsanti della notifica con il monitor già aperto: è una sola schermata (singleTask), quindi arrivano qui. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String action = intent.getAction();
+        if (Controls.CLOSE.equals(action))
+            close();
+        else if (Controls.RESTART.equals(action))
+            reopenOn(chosenDisplayId());
+        else if (Controls.HOME.equals(action))
+            goHome();
+    }
+
+    /** Chiude il monitor e toglie la notifica. Si riapre dall'icona e, con due schermi, alla prossima accensione. */
+    private void close() {
+        Controls.hide(this);
+        finishAndRemoveTask();
+    }
+
+    /** Home: chiusi i dialoghi, il monitor torna alla pagina iniziale (l'attesa del cliente, o la demo da capo). */
+    private void goHome() {
+        if (web == null)
+            return;
+        if (dialog != null && dialog.isShowing())
+            dialog.dismiss();
+        // Dalla notifica Android può portare il monitor sullo schermo della cassa: lo si rimette al suo posto, da capo.
+        if (chosenDisplayId() != currentDisplayId() || prefs.secondScreen() != secondScreen) {
+            reopenOn(chosenDisplayId());
+            return;
+        }
+        hideSystemBars();
+        retrySeconds = 5;
+        if (prefs.configured() || prefs.demo()) {
+            load();
+            return;
+        }
+        web.loadUrl("about:blank");
+        showStatus("Bluetech Display\n\nPrima configurazione");
+        showFirstRun();
+    }
+
+    /** Lo schermo dove deve stare il monitor: quello scelto in Schermi se è collegato, altrimenti quello dov'è. */
+    private int chosenDisplayId() {
+        if (!prefs.secondScreen())
+            return Display.DEFAULT_DISPLAY;
+        Display chosen = Screens.target(this, prefs.screen());
+        return chosen == null ? currentDisplayId() : chosen.getDisplayId();
+    }
+
+    private void showControls() {
+        Controls.show(this, prefs.demo() ? "Modalità demo" : prefs.configured() ? "Agent " + prefs.agent() : "Prima configurazione");
+    }
+
+    /**
+     * Da Android 13 la notifica con Riavvia, Home e Chiudi compare solo con il permesso delle notifiche. Android chiede
+     * al massimo due volte: se lo si nega, il monitor si chiude dal menu (cinque tocchi nell'angolo).
+     */
+    private void askNotificationPermission() {
+        if (isFinishing())
+            return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+            return;
+        }
+        afterNotificationPermission();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQUEST_NOTIFICATIONS || isFinishing())
+            return;
+        showControls();   // concesso: ora compare (prima Android l'aveva scartata)
+        afterNotificationPermission();
+    }
+
+    /** Un permesso alla volta: dopo quello delle notifiche, "Mostra sopra altre app" per ripartire all'accensione. */
+    private void afterNotificationPermission() {
+        if (secondScreen && (prefs.configured() || prefs.demo()))
+            askOverlayPermission();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -545,7 +636,7 @@ public final class MainActivity extends Activity {
                             open(Settings.ACTION_SETTINGS);
                             break;
                         default:
-                            finishAndRemoveTask();
+                            close();
                             break;
                     }
                 })
@@ -601,6 +692,7 @@ public final class MainActivity extends Activity {
     /** Accende o spegne la demo; spenta senza un Agent configurato, si torna alla prima configurazione. */
     private void useDemo(boolean on) {
         prefs.saveDemo(on);
+        showControls();
         hideSystemBars();
         retrySeconds = 5;
         if (on || prefs.configured()) {
@@ -669,6 +761,7 @@ public final class MainActivity extends Activity {
                 }
                 prefs.save(address, changePin ? newPin : null);
                 prefs.saveDemo(false);   // collegato l'Agent, il monitor mostra le sue casse
+                showControls();
                 dialog.dismiss();
                 hideSystemBars();
                 retrySeconds = 5;
