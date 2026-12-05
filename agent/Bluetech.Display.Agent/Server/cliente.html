@@ -277,7 +277,7 @@ html.nocursor, html.nocursor * { cursor: none !important; }
 :root[data-side='none'] .side { display: none; }
 :root[data-side='none'] #bill .body { justify-content: center; }
 .side .stack { display: grid; min-height: 0; }
-.side .stack > * { grid-area: 1 / 1; min-width: 0; }
+.side .stack > * { grid-area: 1 / 1; min-width: 0; align-self: var(--side-align); }
 .side .stack > .in { animation: bt-col-in var(--d-col) var(--e-out) 120ms both; }
 .side .stack > .out { animation: bt-col-out var(--d-col) var(--e-out) both; pointer-events: none; }
 :root[data-motion='eco'] .side .stack > .in { animation-name: bt-fade-in; animation-delay: 0ms; }
@@ -1018,7 +1018,11 @@ function shapeFrames(scope) {
     const ratio = Number(box.dataset.ar);
     const card = box.closest(".adcard");
     if (!ratio || !card || !box.isConnected || !box.offsetWidth) continue;
-    const others = card.offsetHeight - box.offsetHeight;   // testi e QR della scheda
+    // Testi, QR e bordi della scheda, misurati uno per uno: nella colonna la scheda che entra divide la cella con quella
+    // che esce e ne prende l'altezza, quindi l'altezza della scheda non dice quanto spazio resta al riquadro.
+    const cs = getComputedStyle(card);
+    let others = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    for (const child of card.children) if (child !== box) others += child.offsetHeight;
     const natural = box.offsetWidth / ratio;
     box.style.height = Math.round(Math.max(40, Math.min(natural, frameRoom(card) - others))) + "px";
   }
