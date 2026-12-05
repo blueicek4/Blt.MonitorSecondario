@@ -238,7 +238,7 @@ public sealed class DisplayHub(ILogger<DisplayHub> log)
 }
 
 /// <summary>L'app Android: gli schermi dove il monitor può aprirsi (1 o 2) e quello dov'è ("principale" o "secondario").</summary>
-public sealed record AndroidReport(int Screens, string On);
+public sealed record AndroidReport(int Screens, string On, bool Virtual = false);
 
 public sealed class DisplayClient(long id, WebSocket socket, string remote)
 {

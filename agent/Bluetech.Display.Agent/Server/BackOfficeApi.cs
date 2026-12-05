@@ -272,7 +272,7 @@ public static class BackOfficeApi
             var seen = stats.LastSeen(d.Id);
             return (JsonNode)new JsonObject
             {
-                ["android"] = android.TryGetValue(d.Id, out var app) ? new JsonObject { ["schermi"] = app.Screens, ["su"] = app.On } : null,
+                ["android"] = android.TryGetValue(d.Id, out var app) ? new JsonObject { ["schermi"] = app.Screens, ["su"] = app.On, ["virtuale"] = app.Virtual } : null,
                 ["id"] = d.Id,
                 ["nome"] = d.Nome,
                 ["cassa"] = d.Cassa,

@@ -59,6 +59,27 @@ final class Screens {
         return candidates.isEmpty() ? null : candidates.get(0);
     }
 
+    /** I tipi di schermo che Android non pubblica (Display.TYPE_WIFI e Display.TYPE_VIRTUAL). */
+    private static final int TYPE_WIFI = 3;
+    private static final int TYPE_VIRTUAL = 5;
+
+    /**
+     * Uno schermo che Android disegna in memoria e che qualcun altro porta al pannello: un "SecondDisplay" creato dal
+     * sistema (Nebullar, che lo manda al display del cliente via USB comprimendolo) o uno schermo Wi-Fi. Lì le dissolvenze a
+     * tutto schermo si rovinano. Il tipo non è nelle API pubbliche: lo si legge per riflessione e, se il sistema non lo
+     * concede, lo schermo vale come fisico (le foto cambiano come sempre).
+     */
+    static boolean streamed(Display display) {
+        if (display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY)
+            return false;
+        try {
+            Object type = Display.class.getMethod("getType").invoke(display);
+            return type instanceof Integer && ((Integer) type == TYPE_VIRTUAL || (Integer) type == TYPE_WIFI);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** L'intent che apre il monitor, anche da fuori da una schermata (all'accensione). */
     static Intent monitor(Context context) {
         return new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

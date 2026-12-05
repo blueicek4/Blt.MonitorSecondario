@@ -241,7 +241,16 @@ public sealed class AgentAppTests
             if (report == null)
                 await Task.Delay(20);
         }
-        Assert.Equal((2, "secondario"), ((int)report!["schermi"]!, (string)report["su"]!));
+        Assert.Equal((2, "secondario", false), ((int)report!["schermi"]!, (string)report["su"]!, (bool)report["virtuale"]!));   // un'app 1.5.1 non lo dice
+
+        // Dalla 1.5.2 l'app dice anche se lo schermo è virtuale (il Nebullar): il back office lo mostra.
+        await Send(socket, new JsonObject { ["t"] = "android", ["schermi"] = 2, ["su"] = "secondario", ["virtuale"] = true });
+        for (var i = 0; i < 100 && !(bool)report!["virtuale"]!; i++)
+        {
+            await Task.Delay(20);
+            report = (await agent.Status())["schermi"]!.AsArray().Single(s => (string)s!["id"]! == id)!["android"];
+        }
+        Assert.True((bool)report!["virtuale"]!);
     }
 
     [Fact]

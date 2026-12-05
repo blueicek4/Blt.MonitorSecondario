@@ -2312,7 +2312,8 @@ function androidScreenStatus(choice, app) {
   if (choice === "secondario" && app.schermi < 2)
     return "Il dispositivo vede un solo schermo: il monitor resta sul principale. Sul POS va cercata un'impostazione tipo «Estendi» invece di «Duplica».";
   if (choice && choice !== app.su) return "Android non ha spostato il monitor: è " + where + ".";
-  return "L'app vede " + (app.schermi === 1 ? "uno schermo" : app.schermi + " schermi") + ": il monitor è " + where + ".";
+  const text = "L'app vede " + (app.schermi === 1 ? "uno schermo" : app.schermi + " schermi") + ": il monitor è " + where + ".";
+  return app.virtuale ? text + " È uno schermo virtuale, che il POS porta al pannello comprimendolo: le foto dell'attesa cambiano con un taglio netto, senza zoom." : text;
 }
 
 function screenPanel(s, st) {

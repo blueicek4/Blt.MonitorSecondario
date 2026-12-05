@@ -329,6 +329,12 @@ public final class MainActivity extends Activity {
             String value = choice == null ? "" : choice;
             handler.post(() -> applyAgentScreen(value));
         }
+
+        /** "virtuale" se il monitor è su uno schermo che il POS porta al pannello comprimendolo: la pagina cambia le foto con un taglio netto. */
+        @JavascriptInterface
+        public String screenKind() {
+            return Screens.streamed(currentDisplay()) ? "virtuale" : "fisico";
+        }
     }
 
     /**
@@ -363,7 +369,8 @@ public final class MainActivity extends Activity {
         int screens = Math.min(8, 1 + Screens.secondary(this).size());
         String on = currentDisplayId() == Display.DEFAULT_DISPLAY ? Prefs.AGENT_MAIN : Prefs.AGENT_SECONDARY;
         web.evaluateJavascript(String.format(Locale.ROOT,
-                "window.btAndroidScreen && window.btAndroidScreen({schermi:%d,su:'%s'})", screens, on), null);
+                "window.btAndroidScreen && window.btAndroidScreen({schermi:%d,su:'%s',virtuale:%b})", screens, on,
+                Screens.streamed(currentDisplay())), null);
     }
 
     private void load() {
@@ -576,10 +583,15 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @SuppressWarnings("deprecation")
     private int currentDisplayId() {
-        Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? getDisplay() : getWindowManager().getDefaultDisplay();
+        Display display = currentDisplay();
         return display == null ? Display.DEFAULT_DISPLAY : display.getDisplayId();
+    }
+
+    /** Lo schermo dov'è il monitor. */
+    @SuppressWarnings("deprecation")
+    private Display currentDisplay() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? getDisplay() : getWindowManager().getDefaultDisplay();
     }
 
     /** Con due schermi il monitor non sta tra le app recenti: dalla cassa non lo si chiude per sbaglio. */
@@ -981,6 +993,8 @@ public final class MainActivity extends Activity {
         }
         if ((display.getFlags() & Display.FLAG_PRESENTATION) != 0)
             text.append(", per presentazioni");
+        if (Screens.streamed(display))
+            text.append("\nVirtuale: lo porta al pannello il POS, le foto dell'attesa cambiano con un taglio netto");
         return text.toString();
     }
 

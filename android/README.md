@@ -84,6 +84,12 @@ In questo modo:
 - Lo schermo si riconosce dal nome: i numeri Android li assegna a ogni avvio. Se il nome cambia (un aggiornamento del
   sistema) il monitor va sul primo schermo secondario che c'è; se non ce n'è nessuno all'accensione, non si apre (mai
   sopra la cassa). La scelta "Schermo 0 · principale" riporta il monitor come su un tablet.
+- Se lo schermo del cliente è **virtuale**, nell'attesa le foto cambiano con un taglio netto, senza dissolvenza e senza
+  zoom lento (dalla 1.5.2). È il caso del Nebullar: il suo "SecondDisplay" lo crea il sistema e lo porta al display del
+  cliente via USB, comprimendolo. Le dissolvenze a tutto schermo arrivavano rovinate, a blocchi, e peggioravano a ogni
+  giro. In **Schermi** lo schermo virtuale ha la riga "Virtuale" e il back office dell'Agent lo segnala nella scheda
+  dello schermo. Collegando il cavo USB di debug il display del cliente del Nebullar si blocca: le prove sul display
+  vanno fatte a cavo scollegato, e adb si usa via rete (`adb tcpip 5555`, poi `adb connect <IP>:5555`).
 - Il monitor non compare tra le app recenti, così dalla cassa non lo si chiude per sbaglio. Configurazione e uscita
   restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il PIN. La tastiera per
   scriverlo può comparire sullo schermo principale: dipende da Android.

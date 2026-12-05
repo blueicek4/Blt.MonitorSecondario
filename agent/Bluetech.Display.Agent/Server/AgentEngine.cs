@@ -448,8 +448,9 @@ public sealed partial class AgentEngine(
     }
 
     /// <summary>
-    /// L'app Android dice quanti schermi vede e su quale ha aperto il monitor (dopo ogni cfg): il back office lo mostra in
-    /// Schermi, così il tecnico vede se la sua scelta è stata applicata. Solo dagli schermi abbinati; il resto si scarta.
+    /// L'app Android dice quanti schermi vede, su quale ha aperto il monitor e se quello schermo è virtuale (dopo ogni cfg):
+    /// il back office lo mostra in Schermi, così il tecnico vede se la sua scelta è stata applicata e se le foto
+    /// dell'attesa cambiano con il taglio netto. Solo dagli schermi abbinati; il resto si scarta.
     /// </summary>
     void OnAndroidReport(DisplayClient client, JsonObject message)
     {
@@ -460,11 +461,14 @@ public sealed partial class AgentEngine(
             log.LogDebug("Display {Remote}: stato dell'app Android non valido, ignorato", client.Remote);
             return;
         }
-        var report = new AndroidReport(count, on);
+        // "virtuale" arriva dalla 1.5.2: le app più vecchie non lo mandano e lo schermo vale come fisico.
+        var isVirtual = message["virtuale"] is JsonValue virtualValue && virtualValue.TryGetValue<bool>(out var v) && v;
+        var report = new AndroidReport(count, on, isVirtual);
         if (client.Android == report)
             return;
         client.Android = report;
-        log.LogInformation("Schermo {Name}: l'app Android vede {Count} schermi, il monitor è sullo schermo {On}", client.Name, count, on);
+        log.LogInformation("Schermo {Name}: l'app Android vede {Count} schermi, il monitor è sullo schermo {On}{Virtual}", client.Name, count, on,
+            isVirtual ? ", virtuale" : "");
     }
 
     /// <summary>Lo stato dell'app Android degli schermi collegati che lo hanno mandato.</summary>

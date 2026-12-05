@@ -473,6 +473,10 @@ html.nocursor, html.nocursor * { cursor: none !important; }
 .slide .media.bands img, .slide .media.bands video { object-fit: contain; }
 :root[data-motion='full'] .slide .media.kb > img { animation: bt-kb-a 9s linear both; }
 :root[data-motion='full'] .slide .media.kb.alt > img { animation-name: bt-kb-b; }
+/* Schermo virtuale (il secondo schermo del Nebullar, che il POS porta al pannello via USB comprimendolo): nell'attesa le
+   foto cambiano con un taglio netto e restano ferme, senza zoom e senza scritte che entrano. Ogni fotogramma di una
+   dissolvenza a tutto schermo quel canale lo trasmette male, e l'errore resta sull'immagine. */
+:root.netto .slide, :root.netto .slide *, :root.netto #idle .dots i { animation: none !important; transition: none !important; }
 .slide .glow { position: absolute; inset: 0; background: radial-gradient(ellipse 55% 60% at 18% 30%, color-mix(in srgb, var(--glow) 42%, transparent) 0%, transparent 64%),
   radial-gradient(ellipse 50% 50% at 86% 80%, color-mix(in srgb, var(--glow-2) 22%, transparent) 0%, transparent 62%), #080B11; }
 :root[data-scrim='light'] .slide.model-A, :root[data-scrim='light'] .slide.model-D:not(.has-media) { color: var(--c-text); }
@@ -1021,6 +1025,7 @@ let slideKey = "";
 let slideCount = 0;
 let lastSlideKind = null;
 let slideDark = true;
+let cutSeq = 0;   // con il taglio netto: il cambio che aspetta la foto decodificata (uno nuovo annulla il vecchio)
 const layers = Array.from(document.querySelectorAll("#idle .slide"));
 let activeLayer = 0;
 
@@ -1045,6 +1050,7 @@ function playlist(items) {
   $("idledots").replaceChildren(...(distinct > 1 && items.length <= 12 ? items.map(() => el("i")) : []));
   $("idle").classList.toggle("has-slides", slides.length > 0);
   slideDark = true;
+  cutSeq++;
   $("idle").classList.remove("light-slide");
   venueBlock($("idlevenue"), true, slides.length > 0 && slideDark);
   if (screenNow === "idle") nextSlide();
@@ -1091,9 +1097,23 @@ function nextSlide() {
   if (!slides.length || screenNow !== "idle") return;
   slideIndex = (slideIndex + 1) % slides.length;
   const item = slides[slideIndex];
+  const node = buildSlide(item, (slideCount++) % 2 === 1);
+  if (!root.classList.contains("netto")) { showSlide(item, node); return; }
+  // Taglio netto: la foto nuova compare già decodificata, in un colpo solo (non prima il nero e poi la foto).
+  const seq = ++cutSeq;
+  decoded(node).then(() => { if (seq === cutSeq && screenNow === "idle") showSlide(item, node); });
+}
+
+/** Aspetta che la foto della slide sia pronta da mostrare; dopo 3 s la si mostra comunque. */
+function decoded(node) {
+  const img = node.querySelector(".media img");
+  if (!img || typeof img.decode !== "function") return Promise.resolve();
+  return Promise.race([img.decode().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]);
+}
+
+function showSlide(item, node) {
   const next = layers[1 - activeLayer];
   const current = layers[activeLayer];
-  const node = buildSlide(item, (slideCount++) % 2 === 1);
   const kind = slideKind(item);
   const transition = lastSlideKind === null ? "fade" : kind === "foto" && lastSlideKind === "foto" ? "fade" : kind === "promo" && lastSlideKind === "promo" ? "push" : "mixed";
   lastSlideKind = kind;
@@ -1130,6 +1150,7 @@ function stillShowcase() {
 
 function pauseSlides() {
   clearTimeout(slideTimer);
+  cutSeq++;
   layers.forEach((layer) => { const v = layer.querySelector("video"); if (v) v.pause(); });
 }
 
@@ -2094,12 +2115,22 @@ function androidScreen(m) {
   const app = window.BluetechDisplayApp;
   if (!app || typeof app.useScreen !== "function") return;
   try { app.useScreen(String((m.screen && m.screen.schermoAndroid) || "")); } catch (e) { /* app vecchia o pagina in chiusura */ }
+  root.classList.toggle("netto", streamedScreen());   // il monitor può essersi spostato su un altro schermo senza ricaricare
 }
 
 window.btAndroidScreen = (report) => {
   if (!report || !socket || socket.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify({ t: "android", schermi: report.schermi, su: report.su }));
+  socket.send(JSON.stringify({ t: "android", schermi: report.schermi, su: report.su, virtuale: !!report.virtuale }));
 };
+
+// Dalla 1.5.2 l'app dice se il monitor è su uno schermo virtuale (il Nebullar lo porta al pannello comprimendolo): lì
+// le foto dell'attesa cambiano con un taglio netto e senza zoom (:root.netto). Anche nella demo dell'app; mai nell'anteprima.
+function streamedScreen() {
+  const app = window.BluetechDisplayApp;
+  if (!app || typeof app.screenKind !== "function") return false;
+  try { return app.screenKind() === "virtuale"; } catch (e) { return false; }
+}
+root.classList.toggle("netto", (!preview || demo) && streamedScreen());
 
 // ---------------------------------------------------------------------------------------------------------------
 // Il collegamento: battito ogni 3 s; dopo 8 s di silenzio la pillola grigia, l'ultima schermata resta (SPEC §2.6).
