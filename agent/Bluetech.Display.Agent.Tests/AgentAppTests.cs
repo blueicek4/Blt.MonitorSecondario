@@ -366,6 +366,19 @@ public sealed class AgentAppTests
     }
 
     [Fact]
+    public async Task A_monitor_left_on_learns_that_the_agent_serves_a_new_page()
+    {
+        await using var agent = await TestAgent.Start();
+        var device = await agent.Pair("Nebullar");
+        var page = await device.Http.GetStringAsync("/cliente");
+        var mark = System.Text.RegularExpressions.Regex.Match(page, "<meta name=\"bt-pagina\" content=\"([0-9a-f]{16})\">").Groups[1].Value;
+        Assert.NotEmpty(mark);
+        // Dopo un riavvio la pagina chiede all'Agent se è ancora autorizzata: con la stessa impronta resta com'è.
+        Assert.Equal(mark, (string)(await Json(await device.Http.GetAsync("/api/abbinamento")))["pagina"]!);
+        Assert.NotEqual(mark, AgentApp.PageMark(AgentApp.Page("cliente.html") + " "));   // una pagina diversa, un'impronta diversa
+    }
+
+    [Fact]
     public async Task The_device_cookie_is_renewed_on_every_visit()
     {
         await using var agent = await TestAgent.Start();

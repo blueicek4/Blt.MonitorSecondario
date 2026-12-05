@@ -76,8 +76,22 @@ public static class AgentApp
 
     internal static string WithPwa(string html)
     {
+        // L'impronta della pagina: dopo un riavvio dell'Agent il monitor la confronta con quella servita adesso e, se
+        // l'Agent è stato aggiornato, si ricarica (il WebSocket si ricollega da solo, la pagina in memoria no).
+        var extra = PwaHead + "<meta name=\"bt-pagina\" content=\"" + PageMark(html) + "\">\n";
         var head = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
-        return head < 0 ? PwaHead + html : html.Insert(head, PwaHead);
+        return head < 0 ? extra + html : html.Insert(head, extra);
+    }
+
+    /// <summary>Un'impronta corta del testo della pagina: cambia quando cambia la pagina.</summary>
+    internal static string PageMark(string html) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(html)))[..16].ToLowerInvariant();
+
+    /// <summary>La pagina che un monitor abbinato riceve su /cliente: il display del design, quando c'è, o quella dell'Agent.</summary>
+    static string CustomerPage(AgentRuntime runtime)
+    {
+        var display = Path.Combine(runtime.DisplayFolder, "index.html");
+        return File.Exists(display) ? File.ReadAllText(display) : Page("cliente.html");
     }
 
     static IResult Html(string name) => Results.Text(Page(name), "text/html; charset=utf-8");
@@ -300,8 +314,7 @@ public static class AgentApp
                 stats.Seen(device.Id, Remote(context), connected: false);
             }
             NoCache(context);
-            var display = Path.Combine(runtime.DisplayFolder, "index.html");
-            var page = !preview && File.Exists(display) ? File.ReadAllText(display) : Page("cliente.html");   // il display del design, quando c'è (M5)
+            var page = preview ? Page("cliente.html") : CustomerPage(runtime);   // il display del design, quando c'è (M5)
             return Results.Content(preview ? page : WithPwa(page), "text/html; charset=utf-8");
         });
 
@@ -400,7 +413,7 @@ public static class AgentApp
             if (devices.Find(context) == null)
                 return Results.Json(new { stato = devices.Poll(context) });
             devices.Refresh(context);   // la pagina aperta per mesi lo chiede ogni tanto: il cookie non scade
-            return Results.Json(new { stato = "autorizzato" });
+            return Results.Json(new { stato = "autorizzato", pagina = PageMark(CustomerPage(runtime)) });
         });
 
         // Modalità demo: dove porta il QR finto dello scontrino digitale. La copia di cortesia com'è, per vedere sul

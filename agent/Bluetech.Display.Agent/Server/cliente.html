@@ -976,12 +976,22 @@ function fitOf(place) {
 
 // La forma di foto e video (larghezza / altezza) per indirizzo: saputa prima, il riquadro di Segui non salta al primo giro.
 const shapes = new Map();
+// I riquadri già a schermo che aspettano la forma: la prendono da chi la sa per primo, il fotogramma o il video stesso.
+const shapeWaiters = new Map();
+
+function knowShape(src, ratio) {
+  if (!ratio || !isFinite(ratio)) return;
+  shapes.set(src, ratio);
+  const waiting = shapeWaiters.get(src);
+  shapeWaiters.delete(src);
+  if (waiting) waiting.forEach((set) => set(ratio));
+}
 
 function learnShape(item) {
   const m = item && item.media;
   if (!m || !m.src || shapes.has(m.src)) return;
   shapes.set(m.src, 0);
-  const done = (w, h) => { if (w && h) shapes.set(m.src, w / h); };
+  const done = (w, h) => { if (w && h) knowShape(m.src, w / h); };
   const still = item.tipo === "video" ? m.poster || m.posterBlur : m.src;   // il fotogramma ha la forma del video
   if (still) { const img = new Image(); img.onload = () => done(img.naturalWidth, img.naturalHeight); img.src = still; return; }
   const video = document.createElement("video");
@@ -993,9 +1003,10 @@ function learnShape(item) {
 
 /** Segui il contenuto: la forma, appena si sa; l'altezza la mette shapeFrames quando la scheda è nella pagina. */
 function followShape(box, src, node) {
+  let known = false;
   const set = (ratio) => {
-    if (!ratio || !isFinite(ratio)) return;
-    shapes.set(src, ratio);
+    if (known || !ratio || !isFinite(ratio)) return;
+    known = true;
     box.dataset.ar = String(Math.min(3, Math.max(0.4, ratio)));
     box.classList.add("shaped");
     if (!box.isConnected) return;
@@ -1003,8 +1014,12 @@ function followShape(box, src, node) {
     else shapeFrames(box.closest(".adcard") || box);
   };
   if (shapes.get(src)) { set(shapes.get(src)); return; }
-  if (node.tagName === "VIDEO") node.addEventListener("loadedmetadata", () => set(node.videoWidth / node.videoHeight), { once: true });
-  else node.addEventListener("load", () => set(node.naturalWidth / node.naturalHeight), { once: true });
+  const waiting = shapeWaiters.get(src) || new Set();
+  shapeWaiters.set(src, waiting);
+  waiting.add(set);
+  if (waiting.size > 12) waiting.delete(waiting.values().next().value);   // un indirizzo che non arriva mai non accumula
+  if (node.tagName === "VIDEO") node.addEventListener("loadedmetadata", () => knowShape(src, node.videoWidth / node.videoHeight), { once: true });
+  else node.addEventListener("load", () => knowShape(src, node.naturalWidth / node.naturalHeight), { once: true });
 }
 
 /**
@@ -1027,6 +1042,13 @@ function shapeFrames(scope) {
     box.style.height = Math.round(Math.max(40, Math.min(natural, frameRoom(card) - others))) + "px";
   }
 }
+
+// Le altezze di Segui seguono la disposizione: se dopo cambia lo spazio del posto (la banda dei messaggi, la colonna, la
+// fine di un passaggio) o cambiano i testi e il QR di una scheda, si rifanno da sole, senza aspettare il prossimo giro.
+let shapeFrame = 0;
+const shapeWatch = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+  if (!shapeFrame) shapeFrame = requestAnimationFrame(() => { shapeFrame = 0; shapeFrames(); });
+}) : null;
 
 /** L'altezza che una scheda ha nel suo posto. */
 function frameRoom(card) {
@@ -2286,6 +2308,9 @@ function connect() {
       const check = await fetch(preview ? "/api/bo/sessione" : "/api/abbinamento", { cache: "no-store" });
       const answer = await check.json();
       if (preview ? !answer.autenticato : answer.stato !== "autorizzato") { location.reload(); return; }
+      // L'Agent è stato aggiornato mentre il monitor era acceso: la pagina nuova, non quella rimasta in memoria.
+      const mark = document.querySelector('meta[name="bt-pagina"]');
+      if (!preview && mark && answer.pagina && answer.pagina !== mark.content) { location.reload(); return; }
     } catch (e) { /* Agent fermo: si riprova */ }
     setTimeout(connect, delay);
     delay = Math.min(delay * 2, 15000);
@@ -2422,6 +2447,7 @@ if (preview) {
 }
 
 window.addEventListener("resize", layout);
+if (shapeWatch) ["billbody", "side", "sidestack", "sidedots", "thanks", "thanksad"].forEach((id) => { if ($(id)) shapeWatch.observe($(id)); });
 layout();
 if (cfg) { applyTexts(); refreshShowcases(); } else { applyTexts(); }
 render();
