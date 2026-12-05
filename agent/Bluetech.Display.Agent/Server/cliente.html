@@ -1117,7 +1117,15 @@ function nextSlide() {
   $("idle").classList.toggle("light-slide", !darkSlide);
   root.classList.toggle("over-slides", screenNow === "idle" && darkSlide);
   play(next);
+  // Una foto sola (o la stessa ripetuta) resta ferma: rifarle l'ingresso ogni 7 s è solo un lampo sulla stessa immagine,
+  // e sui POS che portano il secondo schermo al pannello comprimendolo (Nebullar, 05/12) l'immagine si degradava a ogni giro.
+  if (stillShowcase()) return;
   slideTimer = setTimeout(nextSlide, holdOf(item));
+}
+
+/** L'attesa ha una sola immagine ferma: niente da far girare. Un video invece ricomincia quando finisce. */
+function stillShowcase() {
+  return slides.length > 0 && (slides[0].tipo !== "video" || root.dataset.motion === "eco") && slides.every((i) => JSON.stringify(i) === JSON.stringify(slides[0]));
 }
 
 function pauseSlides() {
