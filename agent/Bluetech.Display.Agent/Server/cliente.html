@@ -386,6 +386,15 @@ html.nocursor, html.nocursor * { cursor: none !important; }
 :root[data-layout='portrait'] #thanks .right { order: -1; }
 :root[data-layout='palmare'] #thanks { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; align-content: start; }
 :root[data-layout='palmare'] #thanks .summary { display: none; }
+/* Senza niente a destra (nessuna reclame nel posto Grazie, Sobrio) il saluto sta al centro dello schermo, non nella metà
+   sinistra con l'altra metà vuota. Sul palmare resta com'è. */
+:root:not([data-layout='palmare']) #thanks.alone { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+:root:not([data-layout='palmare']) #thanks.alone .right { display: none; }
+:root:not([data-layout='palmare']) #thanks.alone .left { align-items: center; justify-content: center; text-align: center; }
+:root:not([data-layout='palmare']) #thanks.alone h1 { max-width: none; }
+:root:not([data-layout='palmare']) #thanks.alone .paid { justify-content: center; }
+:root:not([data-layout='palmare']) #thanks.alone .summary { margin-top: calc(var(--t-thanks) * 0.6); width: min(100%, 720px); text-align: left; }
+:root:not([data-layout='palmare']) #thanks.alone .rings { left: 50%; top: 42%; }
 :root[data-layout='palmare'] #thanks .right { align-items: flex-start; }
 #thanks .qrcard { display: flex; align-items: center; gap: 28px; padding: 26px; border-radius: calc(var(--radius) * 1.6); background: var(--c-surface-solid); border: 1px solid var(--c-line); }
 #thanks .qrcard h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: calc(var(--t-thanks) * 0.32); }
@@ -1748,7 +1757,12 @@ function renderThanks(entering) {
   const cells = [left, now.toLocaleDateString("it-IT") + " · " + now.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })];
   if (paid && paid.change != null) cells.push("Resto", plain(paid.change));
   summary.replaceChildren(...cells.map((c) => el("span", "", c)));
-  if (!entering) return;
+  if (!entering) {
+    // Senza la schermata dello scontrino la cassa manda il QR subito dopo il PAGATO, con il Grazie già a video: prende il
+    // posto della reclame (prima restava fuori).
+    if (state.receiptQr && !$("thanksad").querySelector(".qrcard")) fillThanks();
+    return;
+  }
 
   // La celebrazione una volta sola: un anello a Vivo (o con il movimento leggero), tre a Spettacolo, tre ondate a TROPPO.
   const motion = root.dataset.motion;
@@ -1765,7 +1779,11 @@ function renderThanks(entering) {
     name.replaceChildren(...Array.from(text).map((ch, i) => { const s = el("span", "letter", ch === " " ? " " : ch); s.style.animationDelay = i * 45 + "ms"; return s; }));
     setTimeout(() => { if (name.isConnected) name.textContent = text; }, text.length * 45 + 600);
   }
-  // A destra la reclame del posto Grazie, dopo la celebrazione; con lo scontrino digitale della cassa, quel QR.
+  fillThanks();
+}
+
+/** A destra la reclame del posto Grazie, dopo la celebrazione; con lo scontrino digitale della cassa, quel QR. */
+function fillThanks() {
   const area = $("thanksad");
   area.replaceChildren();
   if (state.receiptQr) {
@@ -1784,6 +1802,7 @@ function renderThanks(entering) {
     area.append(card);
     play(card);
   }
+  $("thanks").classList.toggle("alone", !area.childElementCount);
 }
 
 /** Le colonne dello scontrino digitale dai blocchi: le vuote spariscono, la composizione resta centrata (SPEC §2.7). */
