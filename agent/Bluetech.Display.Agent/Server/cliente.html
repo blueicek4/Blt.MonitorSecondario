@@ -745,7 +745,8 @@ const MOTION_CAP = { sobrio: "eco", vivo: "light", spettacolo: "full", troppo: "
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 let fpsCap = null;
 let fpsBase = null;
-try { const saved = JSON.parse(localStorage.getItem(FPS_STORE) || "null"); if (saved) { fpsCap = saved.cap; fpsBase = saved.base; } } catch (e) { /* niente memoria */ }
+// Un freno a Eco scritto dalle versioni di prima vale Leggera: Eco ferma i video della vetrina, lo decide solo il locale.
+try { const saved = JSON.parse(localStorage.getItem(FPS_STORE) || "null"); if (saved) { fpsCap = saved.cap === "eco" ? "light" : saved.cap; fpsBase = saved.base; } } catch (e) { /* niente memoria */ }
 
 function effectiveMotion() {
   const s = screenCfg();
@@ -2213,6 +2214,8 @@ if (!preview) {
 }
 
 // Degrado automatico (SPEC §11): sotto 45 fps per 3 s si scende di un livello e lo si scrive; non si torna su da sé.
+// Si ferma a Leggera: toglie i nostri effetti, mai il contenuto. Eco (video della vetrina fermi sul primo fotogramma) solo
+// se lo sceglie il locale: sul POS con lo schermo virtuale il video stesso teneva sotto i 45 fps e lo fermava per sempre.
 if (!preview && query.get("fps") !== "no") {
   let frames = 0, slow = 0, last = performance.now();
   const tick = (t) => {
@@ -2221,11 +2224,11 @@ if (!preview && query.get("fps") !== "no") {
       const fps = frames * 1000 / (t - last);
       frames = 0;
       last = t;
-      if (document.visibilityState === "visible" && root.dataset.motion !== "eco") {
+      if (document.visibilityState === "visible" && root.dataset.motion === "full") {
         slow = fps < 45 ? slow + 1 : 0;
         if (slow >= 3) {
           slow = 0;
-          fpsCap = root.dataset.motion === "full" ? "light" : "eco";
+          fpsCap = "light";
           fpsBase = screenCfg().animazioni;
           try { localStorage.setItem(FPS_STORE, JSON.stringify({ cap: fpsCap, base: fpsBase })); } catch (e) { /* niente */ }
           console.warn("Sotto 45 fps per 3 s: animazioni a " + fpsCap);

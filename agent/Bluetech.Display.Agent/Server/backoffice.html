@@ -1390,7 +1390,7 @@ function blockAttraction(L) {
     seg(ATTRACTION, sc.Attrazione, (v) => { sc.Attrazione = v; localeChanged(true); }, "big"),
     el("p", { class: "hint" }, notes[sc.Attrazione] || ""),
     el("div", { class: "row" }, el("span", { class: "label" }, "Animazioni"), seg(MOTION, sc.Animazioni, (v) => { sc.Animazioni = v; localeChanged(true); }),
-      el("span", { class: "hint" }, "Vince sempre il più basso: un PC lento scende da solo, e un TROPPO con le animazioni Eco resta TROPPO, ma fermo.")));
+      el("span", { class: "hint" }, "Vince sempre il più basso: un PC lento scende da solo fino a Leggera (mai a Eco, che ferma i video), e un TROPPO con le animazioni Eco resta TROPPO, ma fermo.")));
 }
 
 /** La larghezza del conto sulle 24 colonne: si clicca la colonna dove finisce. */
