@@ -100,6 +100,8 @@ public sealed partial class AgentSettings
                 yield return $"{screen.Nome}: scegli la cassa da mostrare.";
             if (screen.Stampante != null && Printer(screen.Stampante) == null)
                 yield return $"{screen.Nome}: la stampante scelta non c'è.";
+            if (screen.SchermoAndroid != null && !ScreenSettings.AndroidScreens.Contains(screen.SchermoAndroid))
+                yield return $"{screen.Nome}: lo schermo Android è il principale, il secondario o quello scelto sul dispositivo.";
             if (screen.Override is { } o)
             {
                 if (o.Disposizione != null && !ScreenOverride.Layouts.Contains(o.Disposizione))

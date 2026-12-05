@@ -17,10 +17,12 @@ non risponde.
    di consentire l'installazione da questa origine: si consente una volta, per il browser o il gestore file usato.
 2. Al primo avvio si sceglie: **Collega all'Agent**, **Modalità demo, senza Agent** (sotto) o, solo se Android vede due
    schermi, **Schermi** (sui POS con due schermi lo schermo del monitor si sceglie anche senza rete). Per l'Agent: il suo **indirizzo**
-   (`192.168.1.20:5080`, senza `http://` viene aggiunto) e il **codice di accesso** (almeno 4 caratteri), che protegge
-   configurazione e uscita.
-3. Lo schermo mostra un codice a 6 cifre: si scrive nel back office dell'Agent, in **Schermi**, scegliendo la cassa e,
-   per la copia di carta, la stampante. Il tablet passa da solo allo schermo del cliente e resta abbinato.
+   (`192.168.1.20:5080`, senza `http://` viene aggiunto) e il **PIN del monitor** (almeno 4 caratteri), che protegge
+   configurazione e uscita. **Il PIN lo sceglie chi installa**: non viene dall'Agent e l'Agent non lo conosce.
+3. Lo schermo mostra il **codice di abbinamento**, sei cifre generate dall'Agent (valgono 8 minuti, poi ne arriva un
+   altro): si scrive nel back office dell'Agent, in **Schermi**, scegliendo la cassa, per la copia di carta la stampante
+   e, sui POS con due schermi, lo schermo del monitor (sotto). Il tablet passa da solo allo schermo del cliente e resta
+   abbinato.
 4. **Consigliato**: menu › "Scegli l'app della schermata Home" › Bluetech Display. Il tablet si accende direttamente sul
    monitor e il tasto Home ci torna. Per bloccarlo del tutto, Android ha anche il "Blocco app" (Fissa app) nelle
    impostazioni di sicurezza.
@@ -29,8 +31,8 @@ non risponde.
 
 | Azione | Come |
 |---|---|
-| Configurazione, ricarica, uscita | **cinque tocchi di fila nell'angolo in alto a sinistra**, poi il codice. Dopo 5 codici errati, 60 secondi di blocco |
-| Cambiare l'Agent o il codice | menu › Indirizzo dell'Agent e codice |
+| Configurazione, ricarica, uscita | **cinque tocchi di fila nell'angolo in alto a sinistra**, poi il PIN. Dopo 5 PIN errati, 60 secondi di blocco |
+| Cambiare l'Agent o il PIN | menu › Indirizzo dell'Agent e PIN |
 | Vedere gli schermi e scegliere quello del monitor | menu › Schermi (con un solo schermo: "Schermo e dispositivo", senza scelta) |
 | Accendere o spegnere la demo | menu › Modalità demo, senza Agent |
 | Tornare alla schermata Home di prima | menu › Scegli l'app della schermata Home |
@@ -41,7 +43,7 @@ non risponde.
   - **Home** chiude i dialoghi aperti e ricarica la pagina iniziale (l'attesa del cliente, o la demo da capo);
   - **Chiudi** chiude il monitor e toglie la notifica. Si riapre dall'icona e, con due schermi, alla prossima accensione.
 
-  I pulsanti non chiedono il codice di accesso: chi usa la cassa può chiudere il monitor. Da Android 13 la notifica
+  I pulsanti non chiedono il PIN: chi usa la cassa può chiudere il monitor. Da Android 13 la notifica
   compare solo se al primo avvio si consente "Notifiche"; senza, il monitor si chiude dal menu › Esci dall'app.
 
 - **Schermo intero e sempre acceso** mentre l'app è aperta; le barre di sistema compaiono solo scorrendo dal bordo.
@@ -83,8 +85,29 @@ In questo modo:
   sistema) il monitor va sul primo schermo secondario che c'è; se non ce n'è nessuno all'accensione, non si apre (mai
   sopra la cassa). La scelta "Schermo 0 · principale" riporta il monitor come su un tablet.
 - Il monitor non compare tra le app recenti, così dalla cassa non lo si chiude per sbaglio. Configurazione e uscita
-  restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il codice. La tastiera per
+  restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il PIN. La tastiera per
   scriverlo può comparire sullo schermo principale: dipende da Android.
+
+### Lo schermo scelto dal back office
+
+Lo schermo del monitor si può scegliere anche dall'Agent, senza toccare il POS: back office › **Schermi** › lo schermo
+(o già all'abbinamento) › "Sul POS Android con due schermi". Serve il tecnico.
+
+| Scelta | Cosa fa l'app |
+|---|---|
+| Lo sceglie il dispositivo (di serie) | niente: vale la scelta fatta sul POS in menu › Schermi |
+| Schermo principale | il monitor torna sullo schermo principale, come su un tablet |
+| Secondo schermo, del cliente | il monitor va sul primo schermo secondario (o su quello già scelto in menu › Schermi) |
+
+- L'app la riceve a ogni collegamento con l'Agent e si sposta subito, una volta sola: se Android non apre il monitor
+  sull'altro schermo, resta dov'è e non riprova.
+- Dopo, l'app dice all'Agent quanti schermi vede e dov'è il monitor: il back office lo scrive sotto la scelta. Con
+  "Secondo schermo" e un solo schermo visto da Android, il monitor resta sul principale e il back office lo dice.
+- Finché la sceglie l'Agent, in menu › Schermi dell'app non si cambia (all'Agent collegato tornerebbe subito com'era):
+  lo dice e indica come riprenderla ("Lo sceglie il dispositivo" nel back office). Cambiando indirizzo dell'Agent la
+  scelta del vecchio Agent si dimentica.
+- La pagina dell'Agent parla con l'app solo per questo (`window.BluetechDisplayApp.useScreen`): l'app accetta la
+  chiamata solo dalla pagina dell'Agent configurato, mai nella demo.
 
 ## Modalità demo
 
@@ -95,8 +118,8 @@ di stampare). Il QR è finto (porta a example.com) e sullo scontrino c'è "Prova
 
 - Si accende al primo avvio o dal menu (cinque tocchi nell'angolo), e si spegne dal menu. Salvare l'indirizzo
   dell'Agent la spegne.
-- Finché non c'è un codice di accesso (solo demo, mai collegata a un Agent) il menu si apre senza chiederlo: non c'è
-  niente da proteggere. Con il codice impostato, lo chiede come sempre.
+- Finché non c'è un PIN (solo demo, mai collegata a un Agent) il menu si apre senza chiederlo: non c'è niente da
+  proteggere. Con il PIN impostato, lo chiede come sempre.
 - Con due schermi la demo va sullo schermo scelto in Schermi e si comporta come il monitor vero: niente focus, solo il
   pulsante della copia al tocco, riapertura all'accensione.
 - È la pagina del cliente di questo stesso commit, esportata dall'Agent (`--esporta-demo`) negli asset dell'APK durante

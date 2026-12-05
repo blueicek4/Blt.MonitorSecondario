@@ -185,9 +185,10 @@ public static class ScreenConfig
     /// <summary>
     /// Il cfg per uno schermo: le sue eccezioni (disposizione, animazioni, attrazione, larghezza e allineamento del conto,
     /// dimensione dei due QR, cornice, ingrandimento) sopra quelle del marchio, e il pulsante della copia di carta solo se
-    /// ha una stampante. Lo schermo non sa da quale livello viene un valore.
+    /// ha una stampante. Lo schermo non sa da quale livello viene un valore. <paramref name="androidScreen"/> è lo
+    /// schermo del POS Android scelto dal tecnico (<c>schermoAndroid</c>): l'app lo applica, gli altri lo ignorano.
     /// </summary>
-    public static JsonObject ForScreen(JsonObject config, ScreenOverride? screenOverride, bool canPrint)
+    public static JsonObject ForScreen(JsonObject config, ScreenOverride? screenOverride, bool canPrint, string? androidScreen = null)
     {
         var copy = config.DeepClone().AsObject();
         if (copy["screen"] is not JsonObject screen)
@@ -215,6 +216,8 @@ public static class ScreenConfig
         }
         if (!canPrint && screen["receipt"] is JsonObject receipt)
             receipt["copiaCarta"] = false;
+        if (androidScreen != null && ScreenSettings.AndroidScreens.Contains(androidScreen))
+            screen["schermoAndroid"] = androidScreen;
         return copy;
     }
 

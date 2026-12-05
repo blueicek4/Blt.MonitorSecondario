@@ -130,7 +130,7 @@ piatto, scelto per la sua cassa, il giorno e l'ora.
 | `Installazione` | `Rete` (`Porta` 5080, `ApertoInRete`, `Https`: valgono dal riavvio; una porta già usata viene rifiutata), `BackOfficeDallaRete`, `Accessi` (un hash PBKDF2 per ruolo, `titolare` e `tecnico`: le password non ci sono, né in chiaro né cifrate), `Demo`, `Loghi` e `Media` (i loghi dei kit ufficiali di Bluetech e di Satispay) |
 | `Marchi` | Uno per locale: un'installazione può servire il bar e il ristorante dello stesso edificio. `Identita` (nome, sottotitolo, loghi), `Aspetto` (tema, giorno e notte, colori, caratteri, angoli, vetro, firma, sfondo), `Schermo` (animazioni, attrazione, larghezza del conto, colonna accanto, QR del pagamento e la sua dimensione, prezzi solo sul conto, righe compatte, cornice, ingrandimento), `Scritte`, `Vendita` (chiusura del conto, scontrino digitale con i sei posti, le larghezze delle colonne e la dimensione del QR) e `Contenuti` (`Media`, `Promozioni`, `Regole`, `Vetrine`) |
 | `Casse` | `Id`, `Nome`, `Marchio`, `FileCassa` (un `.txt`, fuori dalle cartelle dell'Agent: l'Agent lo cancella dopo averlo letto, quindi il back office rifiuta anche un file che c'è già e non sembra quello del monitor, e l'Agent non tocca mai un file di oltre 256 KB) e le scritte solo sue (`Override.Scritte`) |
-| `Schermi` | `Id`, `Nome`, `Cassa`, `Stampante`, `AutorizzatoIl`, l'hash del token (il token vero lo ha solo lo schermo, in un cookie) e le eccezioni dello schermo (`Override`: disposizione `wide`, `narrow`, `portrait`, `palmare`; animazioni, attrazione, larghezza e allineamento del conto, cornice, ingrandimento, dimensione dei due QR) |
+| `Schermi` | `Id`, `Nome`, `Cassa`, `Stampante`, `SchermoAndroid` (`principale`, `secondario`, assente = lo sceglie il dispositivo), `AutorizzatoIl`, l'hash del token (il token vero lo ha solo lo schermo, in un cookie) e le eccezioni dello schermo (`Override`: disposizione `wide`, `narrow`, `portrait`, `palmare`; animazioni, attrazione, larghezza e allineamento del conto, cornice, ingrandimento, dimensione dei due QR) |
 | `Stampanti` | `Id`, `Nome`, `Collegamento` (`rete`, `windows`, `prova`), `Indirizzo`, `LarghezzaMm`, `Colonne`, `TabellaCaratteri`, `QrPuntiPerModulo`, `Taglio`, `TestoRitiro`, `TimeoutSecondi` |
 
 **Password dimenticata**: da amministratore sul PC dell'Agent scrivi quella nuova in `dati\nuova-password.txt` (o
@@ -173,7 +173,12 @@ Sei sezioni per il titolare, più una che il titolare **non vede** (SPEC §20 de
   con i quattro ritagli, "ha già delle scritte dentro". I video arrivano con due fotogrammi, fermo e sfocato, preparati
   dal pannello nel browser (lo schermo non sfoca mai). Le promozioni nei modelli A-D, con l'anteprima nei tre posti.
 - **Schermi**: l'abbinamento con il codice, lo stato dal vivo e le eccezioni di ogni schermo. Il titolare le vede e le
-  cambia; il tecnico in più assegna la cassa e la stampante.
+  cambia; il tecnico in più assegna la cassa, la stampante e, per l'[app Android](../android/README.md) sui POS con due
+  schermi, **lo schermo del monitor**: "Lo sceglie il dispositivo" (di serie: menu › Schermi dell'app), "Schermo
+  principale" o "Secondo schermo, del cliente". Si sceglie già all'abbinamento: l'app si sposta da sola appena abbinata,
+  e a ogni cambio. Sotto la scelta il back office scrive quello che l'app dice di sé: quanti schermi vede e dov'è il
+  monitor, o perché non si è spostato (un solo schermo visto da Android, o Android che non lo apre là). Il Player
+  Windows e i browser la ignorano.
 - **Misure dello schermo** (Il locale, e per ogni schermo in Schermi): sui monitor piccoli (10"–12") tutto sembrava
   piccolo per i margini del disegno. **Cornice** (0–100%, 100 = il disegno) stringe i margini e lo spazio tra le
   colonne; **Ingrandimento** (100–150%) fa tutto più grande insieme: lo schermo usa la tela del suo formato più piccola

@@ -31,6 +31,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
@@ -61,11 +62,13 @@ import java.util.Locale;
 /**
  * Il monitor cliente su un tablet Android: la pagina dell'Agent a schermo intero, come il Player su Windows.
  * <ul>
- * <li>si apre su /auth: la prima volta mostra il codice da scrivere nel back office (Schermi), poi va da sola su
+ * <li>si apre su /auth: la prima volta mostra il codice di abbinamento (sei cifre, dell'Agent) da scrivere nel back
+ * office (Schermi), poi va da sola su
  * /cliente; il tablet resta abbinato (i cookie restano);</li>
  * <li>schermo sempre acceso, senza barre di sistema, il tasto Indietro non esce;</li>
  * <li>se l'Agent non risponde, "Mi ricollego alla cassa…" e riprova da sola (5 s, poi fino a 60 s);</li>
- * <li>configurazione e uscita protette da codice: cinque tocchi di fila nell'angolo in alto a sinistra;</li>
+ * <li>configurazione e uscita protette dal PIN del monitor, scelto da chi installa (l'Agent non lo conosce): cinque
+ * tocchi di fila nell'angolo in alto a sinistra;</li>
  * <li>si può scegliere come app della schermata Home: il tablet si accende sul monitor e Home ci torna;</li>
  * <li>si sceglie lo schermo (menu › Schermi): sui POS con due schermi va su quello del cliente e non prende mai il
  * focus, così la tastiera e il lettore di codici a barre restano all'app di cassa; sul vetro funziona solo il pulsante
@@ -74,6 +77,8 @@ import java.util.Locale;
  * nell'APK (asset demo/, esportati dall'Agent dello stesso commit) e gira come l'anteprima del back office.</li>
  * <li>una notifica fissa nell'elenco delle notifiche (Controls) riavvia il monitor, lo riporta alla pagina iniziale o lo
  * chiude: con due schermi è l'unico modo comodo dalla cassa.</li>
+ * <li>lo schermo si può scegliere anche dal back office dell'Agent (Schermi › Sul POS Android): la pagina lo passa all'app
+ * (window.BluetechDisplayApp), che si sposta e dice all'Agent dov'è.</li>
  * </ul>
  */
 public final class MainActivity extends Activity {
@@ -249,6 +254,7 @@ public final class MainActivity extends Activity {
         settings.setUserAgentString(settings.getUserAgentString() + " BluetechDisplayAndroid/" + BuildConfig.VERSION_NAME);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.addJavascriptInterface(new Bridge(), "BluetechDisplayApp");
 
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -310,6 +316,54 @@ public final class MainActivity extends Activity {
             }
         });
         root.addView(web, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /**
+     * Il ponte con /cliente (window.BluetechDisplayApp): a ogni configurazione la pagina passa lo schermo scelto dal tecnico
+     * nel back office. Lo chiama il thread della WebView: il lavoro lo fa {@link #applyAgentScreen} su quello
+     * dell'interfaccia, che controlla anche che la pagina sia dell'Agent.
+     */
+    private final class Bridge {
+        @JavascriptInterface
+        public void useScreen(String choice) {
+            String value = choice == null ? "" : choice;
+            handler.post(() -> applyAgentScreen(value));
+        }
+    }
+
+    /**
+     * Lo schermo scelto nel back office dell'Agent: "principale", "secondario" o vuoto (lo sceglie il dispositivo, menu ›
+     * Schermi). Se la scelta cambia, il monitor si riapre là, una volta sola (se Android non ce lo porta non si riprova);
+     * poi la pagina riceve quanti schermi vede l'app e dov'è il monitor, e lo passa all'Agent per il back office. Solo con
+     * la pagina dell'Agent aperta, mai nella demo.
+     */
+    private void applyAgentScreen(String choice) {
+        if (isFinishing() || web == null || prefs.demo())
+            return;
+        String url = web.getUrl();
+        if (url == null || !sameAgent(Uri.parse(url)))
+            return;
+        String agentChoice = Prefs.AGENT_MAIN.equals(choice) || Prefs.AGENT_SECONDARY.equals(choice) ? choice : "";
+        if (!agentChoice.equals(prefs.agentScreen()))
+            prefs.saveAgentScreen(agentChoice);
+        boolean changed = false;
+        if (Prefs.AGENT_MAIN.equals(agentChoice) && prefs.secondScreen()) {
+            prefs.saveScreen(Prefs.MAIN_SCREEN);
+            changed = true;
+        } else if (Prefs.AGENT_SECONDARY.equals(agentChoice) && !prefs.secondScreen() && hasSecondScreen()) {
+            prefs.saveScreen(Prefs.ANY_SECONDARY);
+            changed = true;
+        }
+        if (changed && (chosenDisplayId() != currentDisplayId() || prefs.secondScreen() != secondScreen)) {
+            if (dialog != null && dialog.isShowing())
+                dialog.dismiss();
+            reopenOn(chosenDisplayId());
+            return;
+        }
+        int screens = Math.min(8, 1 + Screens.secondary(this).size());
+        String on = currentDisplayId() == Display.DEFAULT_DISPLAY ? Prefs.AGENT_MAIN : Prefs.AGENT_SECONDARY;
+        web.evaluateJavascript(String.format(Locale.ROOT,
+                "window.btAndroidScreen && window.btAndroidScreen({schermi:%d,su:'%s'})", screens, on), null);
     }
 
     private void load() {
@@ -570,17 +624,17 @@ public final class MainActivity extends Activity {
         if (dialog != null && dialog.isShowing())
             return;
         if (!prefs.hasPin()) {
-            showMenu();   // prima configurazione o solo demo: nessun codice da chiedere
+            showMenu();   // prima configurazione o solo demo: nessun PIN da chiedere
             return;
         }
         long now = SystemClock.elapsedRealtime();
         if (now < lockedUntil) {
-            Toast.makeText(this, "Troppi codici errati: riprova tra " + ((lockedUntil - now) / 1000 + 1) + " s", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Troppi PIN errati: riprova tra " + ((lockedUntil - now) / 1000 + 1) + " s", Toast.LENGTH_LONG).show();
             return;
         }
         EditText pin = new EditText(this);
         pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        pin.setHint("Codice di accesso");
+        pin.setHint("PIN del monitor");
         dialog = new AlertDialog.Builder(this)
                 .setTitle("Bluetech Display")
                 .setView(padded(pin))
@@ -591,9 +645,9 @@ public final class MainActivity extends Activity {
                     } else if (++wrongPins >= MAX_WRONG_PINS) {
                         wrongPins = 0;
                         lockedUntil = SystemClock.elapsedRealtime() + LOCK_MS;
-                        Toast.makeText(this, "Troppi codici errati: bloccato per 60 s", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "Troppi PIN errati: bloccato per 60 s", Toast.LENGTH_LONG).show();
                     } else {
-                        Toast.makeText(this, "Codice errato", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "PIN errato", Toast.LENGTH_SHORT).show();
                     }
                     hideSystemBars();
                 })
@@ -604,7 +658,7 @@ public final class MainActivity extends Activity {
 
     private void showMenu() {
         String[] items = {
-                "Indirizzo dell'Agent e codice",
+                "Indirizzo dell'Agent e PIN",
                 hasSecondScreen() ? "Schermi" : "Schermo e dispositivo",
                 prefs.demo() ? "Spegni la modalità demo" : "Modalità demo, senza Agent",
                 "Ricarica la pagina",
@@ -717,18 +771,19 @@ public final class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         TextView help = new TextView(this);
-        help.setText("Indirizzo dell'Agent nella rete del locale, per esempio 192.168.1.20:5080. Poi lo schermo mostra un codice: "
-                + "scrivilo nel back office, in Schermi.");
+        help.setText("Indirizzo dell'Agent nella rete del locale, per esempio 192.168.1.20:5080, e un PIN che scegli tu: "
+                + "protegge questo menu, l'Agent non lo conosce.\nPoi lo schermo mostra il codice di abbinamento, sei cifre "
+                + "dell'Agent: scrivilo nel back office, in Schermi.");
         EditText agent = new EditText(this);
         agent.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         agent.setHint("192.168.1.20:5080");
         agent.setText(prefs.agent());
         EditText pin = new EditText(this);
         pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        pin.setHint(firstRun ? "Codice di accesso (almeno 4 caratteri)" : "Nuovo codice (vuoto = non cambia)");
+        pin.setHint(firstRun ? "PIN del monitor, lo scegli tu (almeno 4 caratteri)" : "Nuovo PIN (vuoto = non cambia)");
         EditText confirm = new EditText(this);
         confirm.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        confirm.setHint("Conferma il codice");
+        confirm.setHint("Ripeti il PIN");
         form.addView(help);
         form.addView(agent);
         form.addView(pin);
@@ -756,9 +811,11 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if (changePin && !newPin.equals(confirm.getText().toString())) {
-                    confirm.setError("I due codici non coincidono");
+                    confirm.setError("I due PIN non coincidono");
                     return;
                 }
+                if (!address.equals(prefs.agent()))
+                    prefs.saveAgentScreen("");   // un altro Agent: lo schermo lo dirà lui, se lo sceglie
                 prefs.save(address, changePin ? newPin : null);
                 prefs.saveDemo(false);   // collegato l'Agent, il monitor mostra le sue casse
                 showControls();
@@ -782,7 +839,10 @@ public final class MainActivity extends Activity {
         String current = prefs.screen();
         Display chosen = Screens.target(this, current);
         int here = currentDisplayId();
-        boolean choice = hasSecondScreen();
+        // Scelto dal back office: qui non si cambia, all'Agent collegato tornerebbe subito com'era.
+        String byAgent = prefs.demo() || !prefs.configured() ? "" : prefs.agentScreen();
+        boolean choice = hasSecondScreen() && byAgent.isEmpty();
+        boolean several = hasSecondScreen();
         for (Display display : Screens.all(this)) {
             boolean main = display.getDisplayId() == Display.DEFAULT_DISPLAY;
             if (!choice) {
@@ -820,7 +880,12 @@ public final class MainActivity extends Activity {
             group.check(missing.getId());
         }
         TextView help = new TextView(this);
-        if (choice)
+        if (!byAgent.isEmpty())
+            help.setText("Lo schermo del monitor lo sceglie il back office dell'Agent, in Schermi: "
+                    + (Prefs.AGENT_SECONDARY.equals(byAgent) ? "il secondo schermo, del cliente." : "lo schermo principale.")
+                    + (Prefs.AGENT_SECONDARY.equals(byAgent) && !several ? " Android però ne vede uno solo: il monitor resta qui." : "")
+                    + "\n\nPer sceglierlo da qui, nel back office metti \"Lo sceglie il dispositivo\".");
+        else if (choice)
             help.setText("Il monitor sta su un solo schermo, quello scelto. Su uno schermo diverso dal principale non prende mai "
                     + "la tastiera né il lettore di codici a barre, e sul vetro funziona solo il pulsante della copia di carta. "
                     + "Uno schermo senza un'app sua mostra una copia del principale.");
@@ -841,13 +906,13 @@ public final class MainActivity extends Activity {
         scroll.addView(padded(form));
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle(choice ? "Schermi" : "Schermo e dispositivo")
+                .setTitle(several ? "Schermi" : "Schermo e dispositivo")
                 .setView(scroll)
                 .setNegativeButton("Chiudi", (d, w) -> backToStart())
                 .setOnCancelListener(d -> backToStart());
         if (choice)
             builder.setPositiveButton("Usa questo schermo", null);
-        else if (!current.isEmpty())
+        else if (!current.isEmpty() && byAgent.isEmpty())
             builder.setPositiveButton("Usa lo schermo principale", null);
         dialog = builder.create();
         dialog.setOnShowListener(d -> {

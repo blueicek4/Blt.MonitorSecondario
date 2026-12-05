@@ -192,20 +192,25 @@ public static class BrandApi
             }));
         });
 
-        // Abbinare uno schermo vuol dire anche dirgli quale cassa mostra; la stampante della copia la sceglie il tecnico.
+        // Abbinare uno schermo vuol dire anche dirgli quale cassa mostra; la stampante della copia e lo schermo del POS
+        // Android li sceglie il tecnico.
         bo.MapPost("/schermi", async (HttpContext context, DeviceAccess devices, SettingsStore settings, AdminAccess admin, ILogger<DeviceAccess> log) =>
         {
             var body = await Body(context);
-            var printer = admin.IsTechnician(context) ? Text(body, "stampante") : null;
-            var error = devices.Approve(Text(body, "codice"), Text(body, "nome"), Text(body, "cassa"), printer, out var screen);
+            var technician = admin.IsTechnician(context);
+            var printer = technician ? Text(body, "stampante") : null;
+            var androidScreen = technician ? Text(body, "schermoAndroid") : null;
+            var error = devices.Approve(Text(body, "codice"), Text(body, "nome"), Text(body, "cassa"), printer, out var screen, androidScreen);
             if (error != null)
                 return Error(error);
             var now = settings.Current;
-            log.LogInformation("Schermo {Name} abbinato dal back office: mostra {CashPoint}, stampa su {Printer}",
-                screen!.Nome, now.CashPoint(screen.Cassa)?.Nome ?? screen.Cassa, now.Printer(screen.Stampante)?.Nome ?? "nessuna stampante");
+            log.LogInformation("Schermo {Name} abbinato dal back office: mostra {CashPoint}, stampa su {Printer}, schermo Android {AndroidScreen}",
+                screen!.Nome, now.CashPoint(screen.Cassa)?.Nome ?? screen.Cassa, now.Printer(screen.Stampante)?.Nome ?? "nessuna stampante",
+                screen.SchermoAndroid ?? "scelto sul dispositivo");
             return Ok(new JsonObject { ["id"] = screen.Id });
         });
-        // Il titolare cambia il nome e le eccezioni dello schermo; la cassa e la stampante le assegna il tecnico.
+        // Il titolare cambia il nome e le eccezioni dello schermo; la cassa, la stampante e lo schermo Android le assegna
+        // il tecnico.
         bo.MapPut("/schermi/{id}", async (string id, HttpContext context, SettingsStore settings, AdminAccess admin) =>
         {
             if (await Read<ScreenSettings>(context) is not { } changed)
@@ -220,6 +225,7 @@ public static class BrandApi
                 {
                     screen.Cassa = Clean(changed.Cassa);
                     screen.Stampante = Optional(changed.Stampante);
+                    screen.SchermoAndroid = Optional(changed.SchermoAndroid);
                 }
                 var o = changed.Override;
                 screen.Override = o == null ? null : new ScreenOverride

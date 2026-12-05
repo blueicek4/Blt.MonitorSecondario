@@ -603,6 +603,7 @@ const LABELS = [["promozione", "Promozione"], ["novita", "Novità"], ["settimana
 const ATTRACTION = [["sobrio", "Sobrio", "solo il conto"], ["vivo", "Vivo", "reclame lente"], ["spettacolo", "Spettacolo", "QR anche in attesa"], ["troppo", "TROPPO", "tutto, anche i QR accanto"]];
 const MOTION = [["full", "Piena"], ["light", "Leggera"], ["eco", "Eco"]];
 const LAYOUTS = [["", "Automatica"], ["wide", "Larga"], ["narrow", "Stretta"], ["portrait", "Verticale"], ["palmare", "Palmare"]];
+const ANDROID_SCREENS = [["", "Lo sceglie il dispositivo"], ["principale", "Schermo principale"], ["secondario", "Secondo schermo, del cliente"]];
 const ALIGN = [["alto", "In alto"], ["centro", "Al centro"], ["basso", "In basso"]];
 
 function newId(prefix, list) {
@@ -2183,7 +2184,8 @@ function pickMedia(kind, onpick, multiple) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Schermi (ex Dispositivi): l'abbinamento con il codice, lo stato dal vivo e le eccezioni di ogni schermo; il titolare
-// le vede e le cambia, il tecnico in più assegna la cassa e la stampante (BO-Schermi). Si salva da sé.
+// le vede e le cambia, il tecnico in più assegna la cassa, la stampante e lo schermo del POS Android (BO-Schermi). Si salva
+// da sé.
 // ---------------------------------------------------------------------------------------------------------------
 function screenSummary(o) {
   if (!o) return "nessuna eccezione";
@@ -2255,12 +2257,14 @@ function pairingCard(waiting, addresses) {
   const name = el("input", { type: "text", maxlength: "40", value: "Monitor " + (cash[0] ? cash[0].Nome.toLowerCase() : ""), placeholder: "Sala · monitor cassa 1" });
   const cashSelect = el("select", {}, cash.map((c) => el("option", { value: c.Id }, c.Nome)));
   const printer = isTech() ? el("select", {}, el("option", { value: "" }, "Nessuna stampante"), S.config.Stampanti.map((p) => el("option", { value: p.Id }, p.Nome))) : null;
+  const androidSelect = isTech() ? el("select", {}, ANDROID_SCREENS.map(([k, l]) => el("option", { value: k }, l))) : null;
   const message = el("div", { class: "message" });
   const submit = async () => {
     const code = boxes.map((b) => b.value).join("");
     if (code.length !== 6) { message.textContent = "Scrivi le sei cifre che vedi sul monitor."; message.className = "message err"; return; }
     try {
-      const answer = await api("POST", "/api/bo/schermi", { codice: code, nome: name.value.trim() || "Schermo", cassa: cashSelect.value, stampante: printer ? printer.value || null : null });
+      const answer = await api("POST", "/api/bo/schermi", { codice: code, nome: name.value.trim() || "Schermo", cassa: cashSelect.value, stampante: printer ? printer.value || null : null,
+        schermoAndroid: androidSelect ? androidSelect.value || null : null });
       S.pairing = false;
       await reloadConfigKeepingDrafts();
       toast("Abbinato: lo schermo mostra già " + cashName(cashSelect.value) + ".");
@@ -2274,7 +2278,8 @@ function pairingCard(waiting, addresses) {
       el("p", { class: "muted small" }, "Apri sul monitor " + (addresses[0] || "l'indirizzo dell'Agent seguito da /cliente") + ": compare un codice di sei cifre. Scrivilo qui; scade fra 8 minuti, poi se ne genera un altro.")),
       el("button", { class: "btn small ghost", type: "button", onclick: () => { S.pairing = false; renderSchermi(); } }, "Chiudi")),
     el("div", { class: "code" }, boxes),
-    el("div", { class: "grid3" }, field("Come lo chiami", name), field("Mostra il conto di", cashSelect), printer ? field("Stampa la copia di carta su", printer) : null),
+    el("div", { class: "grid3" }, field("Come lo chiami", name), field("Mostra il conto di", cashSelect), printer ? field("Stampa la copia di carta su", printer) : null,
+      androidSelect ? field("Sul POS Android con due schermi", androidSelect, "Lo schermo dove va il monitor: l'app si sposta da sola appena abbinata.") : null),
     el("div", { class: "row" }, el("button", { class: "btn primary", type: "button", onclick: submit }, "Abbina"), message));
 }
 
@@ -2300,6 +2305,16 @@ function overrideRow(label, key, options, inherited, help) {
       : el("span", { class: "inherit" }, help || "dal locale")), select);
 }
 
+/** Quello che l'app Android dice di sé (dopo ogni configurazione): se la scelta del tecnico è stata applicata. */
+function androidScreenStatus(choice, app) {
+  if (!app) return "Vale per l'app Android dalla 1.5.1, appena collegata; il Player Windows e i browser la ignorano.";
+  const where = app.su === "secondario" ? "sul secondo schermo" : "sullo schermo principale";
+  if (choice === "secondario" && app.schermi < 2)
+    return "Il dispositivo vede un solo schermo: il monitor resta sul principale. Sul POS va cercata un'impostazione tipo «Estendi» invece di «Duplica».";
+  if (choice && choice !== app.su) return "Android non ha spostato il monitor: è " + where + ".";
+  return "L'app vede " + (app.schermi === 1 ? "uno schermo" : app.schermi + " schermi") + ": il monitor è " + where + ".";
+}
+
 function screenPanel(s, st) {
   const d = S.screenDraft;
   const b = brand().Schermo;
@@ -2314,6 +2329,11 @@ function screenPanel(s, st) {
         : el("div", { class: "field" }, el("span", { class: "label" }, "Mostra il conto di"), el("b", {}, cashName(d.Cassa)), el("span", { class: "hint" }, "La cassa la assegna il tecnico.")),
       tech ? field("Copia di carta su", el("select", { onchange: (e) => { d.Stampante = e.target.value || null; saveScreen(); } }, el("option", { value: "" }, "Nessuna stampante"), S.config.Stampanti.map((p) => el("option", { value: p.Id, selected: p.Id === d.Stampante }, p.Nome))))
         : el("div", { class: "field" }, el("span", { class: "label" }, "Copia di carta su"), el("b", {}, d.Stampante ? printerName(d.Stampante) : "nessuna stampante"))),
+    el("div", { class: "grid3" },
+      tech ? field("Sul POS Android con due schermi", el("select", { onchange: (e) => { d.SchermoAndroid = e.target.value || null; saveScreen(); } },
+          ANDROID_SCREENS.map(([k, l]) => el("option", { value: k, selected: k === (d.SchermoAndroid || "") }, l))), androidScreenStatus(d.SchermoAndroid, st.android))
+        : el("div", { class: "field" }, el("span", { class: "label" }, "Sul POS Android con due schermi"), el("b", {}, word(ANDROID_SCREENS, d.SchermoAndroid || "")),
+          el("span", { class: "hint" }, androidScreenStatus(d.SchermoAndroid, st.android)))),
     el("h2", {}, "Solo per questo schermo"),
     el("div", { class: "ovr" },
       overrideRow("Disposizione", "Disposizione", LAYOUTS.slice(1), "automatica", "calcolata dal rapporto dei lati"),
@@ -2339,11 +2359,12 @@ function saveScreen(delay) {
   schedulePreview();
   screenTimer = setTimeout(async () => {
     const o = draft.Override || {};
-    const body = { Nome: draft.Nome, Cassa: draft.Cassa, Stampante: draft.Stampante, Override: Object.values(o).some((v) => v !== null && v !== undefined && v !== "") ? o : null };
+    const body = { Nome: draft.Nome, Cassa: draft.Cassa, Stampante: draft.Stampante, SchermoAndroid: draft.SchermoAndroid || null,
+      Override: Object.values(o).some((v) => v !== null && v !== undefined && v !== "") ? o : null };
     try {
       await api("PUT", "/api/bo/schermi/" + encodeURIComponent(draft.Id), body);
       const target = S.config.Schermi.find((x) => x.Id === draft.Id);
-      if (target) Object.assign(target, { Nome: draft.Nome, Override: body.Override }, isTech() ? { Cassa: draft.Cassa, Stampante: draft.Stampante } : {});
+      if (target) Object.assign(target, { Nome: draft.Nome, Override: body.Override }, isTech() ? { Cassa: draft.Cassa, Stampante: draft.Stampante, SchermoAndroid: body.SchermoAndroid } : {});
       saveState("saved", "Salvato");
       if (delay !== undefined) renderSchermi();
     } catch (error) { saveState("failed", "Non salvato"); toast(error.message, "err"); }

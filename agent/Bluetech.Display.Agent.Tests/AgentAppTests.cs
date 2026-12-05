@@ -207,6 +207,44 @@ public sealed class AgentAppTests
     }
 
     [Fact]
+    public async Task The_android_screen_chosen_in_the_back_office_reaches_the_app_and_its_report_comes_back()
+    {
+        await using var agent = await TestAgent.Start();
+        var device = agent.NewBrowser();
+        var code = (string)(await TestAgent.Json(await device.Http.PostAsync("/api/abbinamento", null)))["codice"]!;
+        var paired = await agent.Admin.PostAsJsonAsync("/api/bo/schermi", new { codice = code, nome = "POS Android", cassa = "cassa1", schermoAndroid = "secondario" });
+        Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
+        var id = (string)(await TestAgent.Json(paired))["id"]!;
+        Assert.Equal("autorizzato", (string)(await TestAgent.Json(await device.Http.GetAsync("/api/abbinamento")))["stato"]!);
+        using var socket = await agent.Connect(device);
+        var cfg = await Receive(socket, Type("cfg"));
+        Assert.Equal("secondario", (string)cfg["screen"]!["schermoAndroid"]!);   // scelto all'abbinamento
+
+        // Cambiato dal back office: lo schermo non si stacca, riceve il cfg nuovo.
+        var changed = await agent.Admin.PutAsJsonAsync($"/api/bo/schermi/{id}", new { Nome = "POS Android", Cassa = "cassa1", SchermoAndroid = "principale" });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Equal("principale", (string)(await Receive(socket, Type("cfg")))["screen"]!["schermoAndroid"]!);
+        var none = await agent.Admin.PutAsJsonAsync($"/api/bo/schermi/{id}", new { Nome = "POS Android", Cassa = "cassa1", SchermoAndroid = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, none.StatusCode);
+        Assert.Null((await Receive(socket, Type("cfg")))["screen"]!["schermoAndroid"]);   // lo sceglie il dispositivo
+        var wrong = await agent.Admin.PutAsJsonAsync($"/api/bo/schermi/{id}", new { Nome = "POS Android", Cassa = "cassa1", SchermoAndroid = "terzo" });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+
+        // L'app dice dov'è il monitor: il back office lo mostra; quello che non torna si scarta.
+        await Send(socket, new JsonObject { ["t"] = "android", ["schermi"] = 99, ["su"] = "secondario" });
+        await Send(socket, new JsonObject { ["t"] = "android", ["schermi"] = 2, ["su"] = "altrove" });
+        await Send(socket, new JsonObject { ["t"] = "android", ["schermi"] = 2, ["su"] = "secondario" });
+        JsonNode? report = null;
+        for (var i = 0; i < 100 && report == null; i++)
+        {
+            report = (await agent.Status())["schermi"]!.AsArray().Single(s => (string)s!["id"]! == id)!["android"];
+            if (report == null)
+                await Task.Delay(20);
+        }
+        Assert.Equal((2, "secondario"), ((int)report!["schermi"]!, (string)report["su"]!));
+    }
+
+    [Fact]
     public async Task The_paper_copy_prints_on_the_printer_of_the_device_that_asked()
     {
         var printer = new TcpListener(IPAddress.Loopback, 0);

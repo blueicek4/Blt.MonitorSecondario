@@ -24,7 +24,8 @@ public sealed class DisplayHub(ILogger<DisplayHub> log)
     public long MessagesSent => Interlocked.Read(ref _sent);
     public IReadOnlyCollection<DisplayClient> Clients => _clients.Values.ToArray();
 
-    public DisplayClient Add(WebSocket socket, string remote, string cashPoint, string? deviceId, string name, bool canPrint, ScreenOverride? screenOverride = null)
+    public DisplayClient Add(WebSocket socket, string remote, string cashPoint, string? deviceId, string name, bool canPrint,
+        ScreenOverride? screenOverride = null, string? androidScreen = null)
     {
         var client = new DisplayClient(Interlocked.Increment(ref _nextId), socket, remote)
         {
@@ -33,6 +34,7 @@ public sealed class DisplayHub(ILogger<DisplayHub> log)
             Name = name,
             CanPrint = canPrint,
             Override = screenOverride,
+            AndroidScreen = androidScreen,
         };
         _clients[client.Id] = client;
         log.LogInformation("Display {Name} collegato da {Remote} ({CashPoint}, {Count} in tutto)", name, remote, cashPoint, _clients.Count);
@@ -95,7 +97,7 @@ public sealed class DisplayHub(ILogger<DisplayHub> log)
     static JsonObject ForClient(JsonObject json, DisplayClient client)
     {
         if (json["t"]?.GetValue<string>() == "cfg")
-            return ScreenConfig.ForScreen(json, client.Override, client.CanPrint);
+            return ScreenConfig.ForScreen(json, client.Override, client.CanPrint, client.AndroidScreen);
         if (client.CanPrint)
             return json;
         if (json["t"]?.GetValue<string>() == "receipt.digital" && json["paperCopy"] is not null)
@@ -122,7 +124,7 @@ public sealed class DisplayHub(ILogger<DisplayHub> log)
         }
     }
 
-    /// <summary>Il display manda solo comandi brevi (la richiesta della copia cartacea): il resto si scarta.</summary>
+    /// <summary>Il display manda solo messaggi brevi (la richiesta della copia cartacea, lo stato dell'app Android): il resto si scarta.</summary>
     const int MaxIncoming = 1024;
 
     /// <summary>
@@ -235,6 +237,9 @@ public sealed class DisplayHub(ILogger<DisplayHub> log)
     }
 }
 
+/// <summary>L'app Android: gli schermi dove il monitor può aprirsi (1 o 2) e quello dov'è ("principale" o "secondario").</summary>
+public sealed record AndroidReport(int Screens, string On);
+
 public sealed class DisplayClient(long id, WebSocket socket, string remote)
 {
     readonly CancellationTokenSource _abort = new();
@@ -251,6 +256,10 @@ public sealed class DisplayClient(long id, WebSocket socket, string remote)
     public bool CanPrint { get; set; }
     /// <summary>Le eccezioni dello schermo (disposizione, animazioni, attrazione, larghezza del conto).</summary>
     public ScreenOverride? Override { get; set; }
+    /// <summary>Lo schermo del POS Android scelto dal tecnico (principale o secondario); null = lo sceglie il dispositivo.</summary>
+    public string? AndroidScreen { get; set; }
+    /// <summary>Quello che l'app Android dice di sé: quanti schermi vede e su quale c'è il monitor. Null per gli altri.</summary>
+    public volatile AndroidReport? Android;
     const int QueueLimit = 1000;
 
     public Channel<string> Queue { get; } = Channel.CreateBounded<string>(new BoundedChannelOptions(QueueLimit)

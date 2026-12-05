@@ -57,6 +57,11 @@ public sealed partial class AgentSettings
                 notes.Add($"{screen.Nome}: la cassa {screen.Cassa} non c'è più, passa a {Casse[0].Nome}");
                 screen.Cassa = Casse[0].Id;
             }
+            if (screen.SchermoAndroid != null && !ScreenSettings.AndroidScreens.Contains(screen.SchermoAndroid))
+            {
+                notes.Add($"{screen.Nome}: schermo Android \"{screen.SchermoAndroid}\" sconosciuto, lo sceglie il dispositivo");
+                screen.SchermoAndroid = null;
+            }
             if (screen.Override is { IsEmpty: true })
                 screen.Override = null;
         }

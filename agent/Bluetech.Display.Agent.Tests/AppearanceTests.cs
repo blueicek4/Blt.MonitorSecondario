@@ -598,6 +598,9 @@ public sealed class AppearanceTests
         Assert.False((bool)ipad["receipt"]!["copiaCarta"]!);
         Assert.True((bool)ScreenConfig.ForScreen(config, null, canPrint: true)["screen"]!["receipt"]!["copiaCarta"]!);
         Assert.Null(config["screen"]!["disposizione"]);   // il cfg della cassa resta com'era
+        Assert.Equal("secondario", (string)ScreenConfig.ForScreen(config, null, canPrint: true, androidScreen: "secondario")["screen"]!["schermoAndroid"]!);
+        Assert.Null(ScreenConfig.ForScreen(config, null, canPrint: true, androidScreen: "terzo")["screen"]!["schermoAndroid"]);
+        Assert.Null(ScreenConfig.ForScreen(config, null, canPrint: true)["screen"]!["schermoAndroid"]);
 
         // L'anteprima di una promozione la mette da sola in tutti e tre i posti.
         var preview = ScreenConfig.Build(settings, "cassa1", DateTime.Now, Qr, new ScreenConfig.Preview(Promo: "promo2"));

@@ -285,6 +285,14 @@ public sealed class ScreenSettings
     /// <summary>Dove stampa la copia cartacea chiesta da questo schermo; null = niente pulsante.</summary>
     public string? Stampante { get; set; }
 
+    /// <summary>
+    /// Sull'app Android (POS con due schermi): <c>principale</c> o <c>secondario</c>, lo schermo dove va il monitor;
+    /// null = lo sceglie il dispositivo (menu › Schermi). La sceglie il tecnico; il Player e i browser la ignorano.
+    /// </summary>
+    public string? SchermoAndroid { get; set; }
+
+    public static readonly string[] AndroidScreens = ["principale", "secondario"];
+
     public DateTimeOffset AutorizzatoIl { get; set; }
 
     /// <summary>Quello che vale solo per questo schermo; ogni valore null = quello del marchio.</summary>

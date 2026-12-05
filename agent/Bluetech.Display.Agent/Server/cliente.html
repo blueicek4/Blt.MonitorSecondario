@@ -1323,6 +1323,7 @@ function apply(m) {
   switch (m.t) {
     case "cfg":
       if (!draft) applyConfig(m, !preview);   // nell'anteprima vince la bozza del back office
+      if (!preview) androidScreen(m);
       return;
     case "sync": {
       clearTimeout(thanksTimer);
@@ -2075,6 +2076,22 @@ function flipTotal(before) {
   node.style.transform = "";
   node.addEventListener("transitionend", () => { node.style.transition = ""; node.style.transformOrigin = ""; }, { once: true });
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// App Android (POS con due schermi): lo schermo scelto dal tecnico in Schermi ("principale", "secondario" o vuoto = lo
+// sceglie il dispositivo) va all'app a ogni cfg. L'app si sposta se serve; altrimenti chiama window.btAndroidScreen con
+// quello che vede, e l'Agent lo mostra nel back office. Nel Player e nei browser BluetechDisplayApp non c'è.
+// ---------------------------------------------------------------------------------------------------------------
+function androidScreen(m) {
+  const app = window.BluetechDisplayApp;
+  if (!app || typeof app.useScreen !== "function") return;
+  try { app.useScreen(String((m.screen && m.screen.schermoAndroid) || "")); } catch (e) { /* app vecchia o pagina in chiusura */ }
+}
+
+window.btAndroidScreen = (report) => {
+  if (!report || !socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ t: "android", schermi: report.schermi, su: report.su }));
+};
 
 // ---------------------------------------------------------------------------------------------------------------
 // Il collegamento: battito ogni 3 s; dopo 8 s di silenzio la pillola grigia, l'ultima schermata resta (SPEC §2.6).

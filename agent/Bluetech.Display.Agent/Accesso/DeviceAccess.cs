@@ -155,7 +155,7 @@ public sealed class DeviceAccess(SettingsStore settings)
     /// <summary>
     /// Dal back office: il codice letto sul dispositivo diventa un dispositivo autorizzato. Restituisce l'errore o null.
     /// </summary>
-    public string? Approve(string? code, string? name, string? cashPoint, string? printer, out ScreenSettings? device)
+    public string? Approve(string? code, string? name, string? cashPoint, string? printer, out ScreenSettings? device, string? androidScreen = null)
     {
         device = null;
         var digits = new string((code ?? "").Where(char.IsAsciiDigit).ToArray());
@@ -176,6 +176,7 @@ public sealed class DeviceAccess(SettingsStore settings)
                     Token = AdminAccess.Sha256(token),
                     Cassa = cashPoint ?? "",
                     Stampante = string.IsNullOrEmpty(printer) ? null : printer,
+                    SchermoAndroid = string.IsNullOrEmpty(androidScreen) ? null : androidScreen,
                     AutorizzatoIl = DateTimeOffset.Now,
                 };
                 s.Schermi.Add(created);

@@ -266,11 +266,13 @@ public static class BackOfficeApi
         status["avvisi"] = notes;
 
         var online = engine.ConnectedDevices();
+        var android = engine.AndroidReports();
         status["schermi"] = new JsonArray(now.Schermi.Select(d =>
         {
             var seen = stats.LastSeen(d.Id);
             return (JsonNode)new JsonObject
             {
+                ["android"] = android.TryGetValue(d.Id, out var app) ? new JsonObject { ["schermi"] = app.Screens, ["su"] = app.On } : null,
                 ["id"] = d.Id,
                 ["nome"] = d.Nome,
                 ["cassa"] = d.Cassa,

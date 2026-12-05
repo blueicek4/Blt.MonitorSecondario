@@ -12,9 +12,9 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 /**
- * La configurazione dell'app: l'indirizzo dell'Agent e il codice di accesso (come il Player Windows: senza codice non si
- * cambia niente e non si esce), lo schermo del monitor e la modalità demo. Il codice si salva come hash con il suo sale,
- * mai in chiaro.
+ * La configurazione dell'app: l'indirizzo dell'Agent e il PIN del monitor (come il codice di accesso del Player Windows:
+ * senza PIN non si cambia niente e non si esce; lo sceglie chi installa, l'Agent non lo conosce), lo schermo del monitor
+ * e la modalità demo. Il PIN si salva come hash con il suo sale, mai in chiaro.
  */
 final class Prefs {
     static final int PIN_MIN_LENGTH = 4;
@@ -54,6 +54,22 @@ final class Prefs {
 
     void saveScreen(String screen) {
         store.edit().putString("screen", screen).remove("secondScreen").apply();
+    }
+
+    /** Lo schermo scelto dal tecnico nel back office dell'Agent. */
+    static final String AGENT_MAIN = "principale";
+    static final String AGENT_SECONDARY = "secondario";
+
+    /**
+     * La scelta del back office dell'Agent (Schermi): {@link #AGENT_MAIN}, {@link #AGENT_SECONDARY} o vuoto se lo sceglie
+     * il dispositivo. Vince su quella fatta qui a ogni collegamento: il menu Schermi lo dice.
+     */
+    String agentScreen() {
+        return store.getString("agentScreen", "");
+    }
+
+    void saveAgentScreen(String choice) {
+        store.edit().putString("agentScreen", choice).apply();
     }
 
     boolean configured() {

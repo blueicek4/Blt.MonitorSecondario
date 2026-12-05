@@ -310,14 +310,16 @@ public sealed partial class AgentEngine(
                     hub.Disconnect(c => c.DeviceId == old.Id);
                     continue;
                 }
-                // Le eccezioni dello schermo e la stampante cambiano senza staccarlo: riceve il cfg nuovo e si ridispone.
+                // Le eccezioni dello schermo, la stampante e lo schermo Android cambiano senza staccarlo: riceve il cfg
+                // nuovo e si ridispone (l'app Android, se serve, si sposta sull'altro schermo).
                 var canPrint = PrinterOf(now, current) != null;
                 foreach (var client in hub.Clients.Where(c => c.DeviceId == old.Id))
                 {
-                    if (client.CanPrint == canPrint && SameOverride(client.Override, current.Override))
+                    if (client.CanPrint == canPrint && SameOverride(client.Override, current.Override) && client.AndroidScreen == current.SchermoAndroid)
                         continue;
                     client.CanPrint = canPrint;
                     client.Override = current.Override;
+                    client.AndroidScreen = current.SchermoAndroid;
                     if (_points.Find(p => p.Id == client.CashPoint)?.Config is { } config)
                         hub.Send(client, config);
                 }
@@ -427,6 +429,11 @@ public sealed partial class AgentEngine(
     /// <summary>Un comando dal display. L'unico è la richiesta della copia cartacea dello scontrino digitale.</summary>
     public async Task OnDisplayMessage(DisplayClient client, JsonObject message)
     {
+        if (message["t"] is JsonValue androidType && androidType.TryGetValue<string>(out var kind) && kind == "android")
+        {
+            OnAndroidReport(client, message);
+            return;
+        }
         if (message["t"] is not JsonValue type || !type.TryGetValue<string>(out var t) || t != "receipt.paper"
             || message["id"] is not JsonValue idValue || !idValue.TryGetValue<string>(out var id))
         {
@@ -438,6 +445,36 @@ public sealed partial class AgentEngine(
             return;   // tocchi ripetuti
         Interlocked.Exchange(ref client.LastCommandAt, now);
         await PrintPaperCopy(client, id);
+    }
+
+    /// <summary>
+    /// L'app Android dice quanti schermi vede e su quale ha aperto il monitor (dopo ogni cfg): il back office lo mostra in
+    /// Schermi, così il tecnico vede se la sua scelta è stata applicata. Solo dagli schermi abbinati; il resto si scarta.
+    /// </summary>
+    void OnAndroidReport(DisplayClient client, JsonObject message)
+    {
+        if (client.DeviceId == null
+            || message["schermi"] is not JsonValue countValue || !countValue.TryGetValue<int>(out var count) || count is < 1 or > 8
+            || message["su"] is not JsonValue onValue || !onValue.TryGetValue<string>(out var on) || !ScreenSettings.AndroidScreens.Contains(on))
+        {
+            log.LogDebug("Display {Remote}: stato dell'app Android non valido, ignorato", client.Remote);
+            return;
+        }
+        var report = new AndroidReport(count, on);
+        if (client.Android == report)
+            return;
+        client.Android = report;
+        log.LogInformation("Schermo {Name}: l'app Android vede {Count} schermi, il monitor è sullo schermo {On}", client.Name, count, on);
+    }
+
+    /// <summary>Lo stato dell'app Android degli schermi collegati che lo hanno mandato.</summary>
+    public Dictionary<string, AndroidReport> AndroidReports()
+    {
+        var reports = new Dictionary<string, AndroidReport>();
+        foreach (var client in hub.Clients)
+            if (client.DeviceId != null && client.Android is { } report)
+                reports[client.DeviceId] = report;
+        return reports;
     }
 
     /// <summary>
@@ -537,6 +574,7 @@ public sealed partial class AgentEngine(
             string name;
             var canPrint = false;
             ScreenOverride? screenOverride = null;
+            string? androidScreen = null;
             if (deviceId != null)
             {
                 if (now.Screen(deviceId) is not { } screen)
@@ -545,6 +583,7 @@ public sealed partial class AgentEngine(
                 name = screen.Nome;
                 canPrint = PrinterOf(now, screen) != null;
                 screenOverride = screen.Override;
+                androidScreen = screen.SchermoAndroid;
             }
             else
             {
@@ -553,7 +592,7 @@ public sealed partial class AgentEngine(
             }
             if (_points.Find(p => p.Id == cashPoint) is not { } point)
                 return null;
-            var client = hub.Add(socket, remote, cashPoint, deviceId, name, canPrint, screenOverride);
+            var client = hub.Add(socket, remote, cashPoint, deviceId, name, canPrint, screenOverride, androidScreen);
             if (point.Config != null)
                 hub.Send(client, point.Config);   // per prima la configurazione: lo schermo si dispone e prende il tema prima di disegnare
             hub.Send(client, new Sync(point.Tracker.Snapshot()));
