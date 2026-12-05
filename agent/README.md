@@ -246,6 +246,15 @@ riusabile fra vetrine) e **come** (tema, modello, attrazione: dello schermo).
   riconosce dal contenuto, non dal nome; lo stesso file caricato due volte è uno solo. Un file o una promozione usati non
   si eliminano: il pannello dice dove sono. **Promozioni** in quattro modelli: A solo testo, B foto parlante (una
   locandina: si mostra intera, il sistema non ci scrive sopra), C foto muta con le scritte del sistema, D con il QR.
+- **Foto leggere per gli schermi**: una foto più grande di quanto serva a coprire un Full HD nel suo verso (lato lungo
+  oltre 1920, corto oltre 1080) o più pesante di 2 MB va agli schermi in una copia leggera (`dati\media\ridotte`), fatta
+  dall'Agent con Skia al caricamento, all'avvio per quelle già caricate o alla prima richiesta. Stesso indirizzo,
+  l'originale resta com'è. La rotazione EXIF delle foto da telefono si applica, i colori passano in sRGB; i PNG senza
+  trasparenza diventano JPEG (qualità 85), quelli trasparenti restano PNG; GIF e video non si toccano. Se la copia non
+  riesce, agli schermi va l'originale (nel log un avviso). La libreria nativa sta dentro l'exe.
+- **Monitor accesi durante un aggiornamento**: dopo il riavvio dell'Agent la pagina si ricollega e, se l'Agent serve una
+  pagina diversa (l'impronta `bt-pagina`), si ricarica da sola. Le pagine di prima di questa versione non lo sanno fare:
+  la prima volta il monitor va riaperto a mano.
 - **Sei formati**: 1920×1080, 1366×768, 1280×800 (larghi), 1024×768 (stretto: la colonna accanto c'è, solo testo),
   1080×1920 (verticale) e 390×844 (palmare: niente colonna, una riga di promozione sopra il totale a vendita ferma).
   Uno schermo che sbaglia (un iPad Pro è 4:3, ma la colonna ci sta) si forza in **Schermi**, "Disposizione".

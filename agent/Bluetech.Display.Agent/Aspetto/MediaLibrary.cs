@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Bluetech.Display.Agent.Impostazioni;
 using Bluetech.Display.Agent.Server;
@@ -18,6 +19,87 @@ public sealed class MediaLibrary(SettingsStore settings, AgentRuntime runtime, I
     const int HeadBytes = 16;
 
     public string Folder => Path.Combine(runtime.DataFolder, "media");
+
+    /// <summary>Le copie leggere delle foto (<see cref="ImageReducer"/>), accanto agli originali, che restano com'erano.</summary>
+    public string ReducedFolder => Path.Combine(Folder, "ridotte");
+
+    /// <summary>Il file che va davvero a uno schermo per un id, e il suo tipo.</summary>
+    public sealed record Served(string Path, string Type);
+
+    static readonly (string Extension, string Type)[] ReducedKinds = [(".jpg", "image/jpeg"), (".png", "image/png"), (".webp", "image/webp")];
+    readonly ConcurrentDictionary<string, Lazy<Task<Served>>> served = new();
+    readonly SemaphoreSlim reducing = new(2);   // una foto da 12 megapixel aperta occupa 50 MB: due alla volta
+
+    /// <summary>Il tipo dal nome del file (il nome è l'impronta più l'estensione trovata dal contenuto).</summary>
+    public static string TypeOf(string id) => Path.GetExtension(id) switch
+    {
+        ".png" => "image/png",
+        ".jpg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".mp4" => "video/mp4",
+        _ => "video/webm",
+    };
+
+    /// <summary>
+    /// Il file da mandare per un id: la copia leggera di una foto se serve (fatta una volta sola, al caricamento, all'avvio
+    /// o alla prima richiesta), se no l'originale. Video e GIF sempre com'erano. Se la copia non riesce, l'originale.
+    /// </summary>
+    public Task<Served> ServedAsync(string id, string path)
+    {
+        var type = TypeOf(id);
+        if (!type.StartsWith("image/", StringComparison.Ordinal) || type == "image/gif")
+            return Task.FromResult(new Served(path, type));
+        return served.GetOrAdd(id, _ => new Lazy<Task<Served>>(() => Task.Run(() => Prepare(id, path, type)))).Value;
+    }
+
+    /// <summary>All'avvio, in sottofondo: le copie leggere delle foto caricate prima che l'Agent le sapesse fare.</summary>
+    public async Task PrepareAllAsync()
+    {
+        foreach (var item in All(settings.Current).Where(m => !m.IsVideo).DistinctBy(m => m.Id).ToList())
+            if (PathOf(item.Id) is { } path)
+                await ServedAsync(item.Id, path);
+    }
+
+    async Task<Served> Prepare(string id, string path, string type)
+    {
+        var stem = Path.Combine(ReducedFolder, Path.GetFileNameWithoutExtension(id));
+        foreach (var (extension, reducedType) in ReducedKinds)
+            if (File.Exists(stem + extension))
+                return new(stem + extension, reducedType);
+        await reducing.WaitAsync();
+        try
+        {
+            var result = ImageReducer.Reduce(path);
+            if (result == null)
+                return new(path, type);
+            Directory.CreateDirectory(ReducedFolder);
+            var temp = $"{stem}.{Guid.NewGuid():N}.tmp";
+            await File.WriteAllBytesAsync(temp, result.Bytes);
+            File.Move(temp, stem + result.Extension, overwrite: true);
+            log.LogInformation("Foto {Id} alleggerita per gli schermi: {Width}×{Height}, {Bytes} byte invece di {Original}", id, result.Width,
+                result.Height, result.Bytes.Length, new FileInfo(path).Length);
+            return new(stem + result.Extension, result.Type);
+        }
+        catch (Exception ex)
+        {
+            // Una foto che Skia non legge, il disco pieno, la libreria grafica che manca: agli schermi va l'originale.
+            log.LogWarning(ex, "Non riesco ad alleggerire la foto {Id}: agli schermi va l'originale", id);
+            return new(path, type);
+        }
+        finally
+        {
+            reducing.Release();
+        }
+    }
+
+    void ForgetReduced(string id)
+    {
+        served.TryRemove(id, out _);
+        var stem = Path.Combine(ReducedFolder, Path.GetFileNameWithoutExtension(id));
+        foreach (var (extension, _) in ReducedKinds)
+            TryDelete(stem + extension);
+    }
 
     public sealed record Kind(string Type, string Extension)
     {
@@ -154,6 +236,8 @@ public sealed class MediaLibrary(SettingsStore settings, AgentRuntime runtime, I
                 return (null, error);
             log.LogInformation("Caricato {Name} ({Type}, {Bytes} byte) come {Id} in {Target}{Poster}", item.Nome, item.Tipo, item.Byte, id, target,
                 posterOf == null ? "" : $", fotogramma {(blurred ? "sfocato " : "")}di {posterOf}");
+            if (!kind.IsVideo)
+                await ServedAsync(id, path);   // la copia leggera è pronta prima che la chieda il primo schermo
             return (ListOf(settings.Current, target)?.Find(m => m.Id == id), null);
         }
         finally
@@ -238,7 +322,10 @@ public sealed class MediaLibrary(SettingsStore settings, AgentRuntime runtime, I
             return error;
         var still = All(settings.Current).Select(m => m.Id).ToHashSet();
         foreach (var file in gone.Where(g => !still.Contains(g)))
+        {
             TryDelete(Path.Combine(Folder, file));
+            ForgetReduced(file);
+        }
         return null;
     }
 
@@ -287,6 +374,14 @@ public sealed class MediaLibrary(SettingsStore settings, AgentRuntime runtime, I
             var name = Path.GetFileName(file);
             if ((AgentSettings.MediaIdPattern().IsMatch(name) && !known.Contains(name)) || name.StartsWith(".caricamento-", StringComparison.Ordinal))
                 TryDelete(file);
+        }
+        if (Directory.Exists(ReducedFolder))
+        {
+            // Le copie leggere di foto che non ci sono più, e quelle rimaste a metà.
+            var stems = known.Select(Path.GetFileNameWithoutExtension).ToHashSet();
+            foreach (var file in Directory.EnumerateFiles(ReducedFolder))
+                if (file.EndsWith(".tmp", StringComparison.Ordinal) || !stems.Contains(Path.GetFileNameWithoutExtension(file)))
+                    TryDelete(file);
         }
         return notes;
     }

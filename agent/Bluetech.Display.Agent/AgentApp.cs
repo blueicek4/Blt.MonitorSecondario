@@ -200,8 +200,10 @@ public static class AgentApp
             startup.LogWarning("{Note}", note);
         if (app.Services.GetRequiredService<Statistics>().LoadProblem is { } statsProblem)
             startup.LogWarning("{Problem}", statsProblem);
-        foreach (var note in app.Services.GetRequiredService<MediaLibrary>().Tidy())
+        var library = app.Services.GetRequiredService<MediaLibrary>();
+        foreach (var note in library.Tidy())
             startup.LogWarning("Immagini e video: {Note}", note);
+        _ = Task.Run(library.PrepareAllAsync);   // le copie leggere delle foto caricate prima: in sottofondo
         foreach (var passwordFile in passwordFiles)
         {
             if (passwordFile.Problem)
@@ -343,23 +345,15 @@ public static class AgentApp
             context.Response.Headers.CacheControl = type == "font/woff2" ? "public, max-age=31536000, immutable" : "no-cache";
             return Results.Bytes(bytes, type);
         });
-        app.MapGet("/media/{id}", (string id, HttpContext context, DeviceAccess devices, AdminAccess admin, MediaLibrary media) =>
+        app.MapGet("/media/{id}", async (string id, HttpContext context, DeviceAccess devices, AdminAccess admin, MediaLibrary media) =>
         {
             if ((devices.Find(context) == null && !admin.IsAuthenticated(context)) || media.PathOf(id) is not { } path)
                 return Results.NotFound();
-            var type = Path.GetExtension(id) switch
-            {
-                ".png" => "image/png",
-                ".jpg" => "image/jpeg",
-                ".gif" => "image/gif",
-                ".webp" => "image/webp",
-                ".mp4" => "video/mp4",
-                _ => "video/webm",
-            };
+            var file = await media.ServedAsync(id, path);   // una foto grande: la sua copia leggera, sempre la stessa
             // Il nome è l'impronta del contenuto: lo stesso nome è sempre lo stesso file.
             context.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
             context.Response.Headers.XContentTypeOptions = "nosniff";
-            return Results.File(path, type, enableRangeProcessing: true);
+            return Results.File(file.Path, file.Type, enableRangeProcessing: true);
         });
 
         // La PWA: pubblica, senza dati (il browser chiede manifest e icone senza cookie).

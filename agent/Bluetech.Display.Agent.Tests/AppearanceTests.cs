@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Bluetech.Display.Agent.Aspetto;
 using Bluetech.Display.Agent.Cassa;
 using Bluetech.Display.Agent.Impostazioni;
+using SkiaSharp;
 using Xunit;
 using static Bluetech.Display.Agent.Tests.TestAgent;
 
@@ -677,6 +678,124 @@ public sealed class AppearanceTests
         Assert.Equal(HttpStatusCode.OK, (await agent.Admin.DeleteAsync("/api/bo/media/" + id + "?kit=1")).StatusCode);
         Assert.False(File.Exists(Path.Combine(agent.DataFolder, "media", id)));
         Assert.Equal(HttpStatusCode.NotFound, (await device.Http.GetAsync("/media/" + id)).StatusCode);
+    }
+
+    /// <summary>Una foto finta ma "vera": sfumature morbide, come un JPEG da telefono (pesante, non rumore).</summary>
+    static byte[] Photo(int width, int height, SKEncodedImageFormat format = SKEncodedImageFormat.Jpeg, bool hole = false, int quality = 95,
+        Action<SKCanvas>? paint = null)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            using var shader = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(width, height),
+                [SKColors.OrangeRed, SKColors.Gold, SKColors.SeaGreen, SKColors.SteelBlue], SKShaderTileMode.Clamp);
+            using var fill = new SKPaint { Shader = shader };
+            canvas.DrawRect(0, 0, width, height, fill);
+            using var dots = new SKPaint { Color = new SKColor(255, 255, 255, 90), IsAntialias = true };
+            for (var i = 0; i < 400; i++)
+                canvas.DrawCircle(i * 7919 % width, i * 104729 % height, 20 + i % 60, dots);
+            paint?.Invoke(canvas);
+            if (hole)
+                canvas.DrawRect(0, 0, width / 2, height / 2, new SKPaint { Color = SKColors.Transparent, BlendMode = SKBlendMode.Src });
+        }
+        using var data = bitmap.Encode(format, quality);
+        return data.ToArray();
+    }
+
+    /// <summary>Lo stesso JPEG con la rotazione nell'EXIF, come lo scrive un telefono tenuto in verticale.</summary>
+    static byte[] WithOrientation(byte[] jpeg, ushort orientation)
+    {
+        byte[] app1 =
+        [
+            0xFF, 0xE1, 0x00, 0x22, (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0, 0,
+            (byte)'M', (byte)'M', 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,          // TIFF big-endian, IFD0 a 8
+            0x00, 0x01,                                                        // una voce
+            0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, (byte)(orientation >> 8), (byte)orientation, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,                                            // niente altri IFD
+        ];
+        return [.. jpeg[..2], .. app1, .. jpeg[2..]];
+    }
+
+    static SKBitmap Decode(byte[] bytes) => SKBitmap.Decode(bytes) ?? throw new InvalidOperationException("non è un'immagine");
+
+    [Fact]
+    public async Task A_big_photo_reaches_the_screens_light_and_the_original_stays()
+    {
+        await using var agent = await Start();
+        var original = Photo(4000, 3000);
+        var id = (string)(await Upload(agent.Admin, original, "sala.jpg", type: "image/jpeg"))["media"]!["Id"]!;
+        var device = await agent.Pair("Nebullar");
+        var served = await device.Http.GetAsync("/media/" + id);
+        Assert.Equal("image/jpeg", served.Content.Headers.ContentType!.MediaType);
+        var bytes = await served.Content.ReadAsByteArrayAsync();
+        using (var image = Decode(bytes))
+            Assert.Equal((1920, 1440), (image.Width, image.Height));   // copre un Full HD orizzontale, non di più
+        Assert.True(bytes.Length * 3 < original.Length, $"{bytes.Length} byte contro {original.Length}");
+        Assert.Equal(original, File.ReadAllBytes(Path.Combine(agent.DataFolder, "media", id)));   // l'originale non si tocca
+        Assert.Equal(bytes, await (await device.Http.GetAsync("/media/" + id)).Content.ReadAsByteArrayAsync());   // sempre la stessa
+
+        // Tolta la foto, se ne va anche la copia; all'avvio si toglie quella di una foto che non c'è più.
+        Assert.Equal(HttpStatusCode.OK, (await agent.Admin.DeleteAsync("/api/bo/media/" + id + "?marchio=locale")).StatusCode);
+        Assert.Empty(Directory.GetFiles(Path.Combine(agent.DataFolder, "media", "ridotte")));
+    }
+
+    [Fact]
+    public void A_phone_photo_comes_out_turned_as_it_is_seen()
+    {
+        // Il file è orizzontale, metà sinistra rossa e destra blu; l'EXIF dice "girala di 90° in senso orario": si vede
+        // verticale, rossa sopra e blu sotto.
+        var jpeg = WithOrientation(Photo(3000, 2000, paint: canvas =>
+        {
+            canvas.DrawRect(0, 0, 1500, 2000, new SKPaint { Color = SKColors.Red });
+            canvas.DrawRect(1500, 0, 1500, 2000, new SKPaint { Color = SKColors.Blue });
+        }), 6);
+        var folder = Directory.CreateTempSubdirectory("bt-foto-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "telefono.jpg");
+            File.WriteAllBytes(path, jpeg);
+            var result = ImageReducer.Reduce(path)!;
+            Assert.Equal((1280, 1920), (result.Width, result.Height));
+            using var image = Decode(result.Bytes);
+            Assert.Equal((1280, 1920), (image.Width, image.Height));
+            var top = image.GetPixel(640, 300);
+            var bottom = image.GetPixel(640, 1600);
+            Assert.True(top.Red > 200 && top.Blue < 60, top.ToString());
+            Assert.True(bottom.Blue > 200 && bottom.Red < 60, bottom.ToString());
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void Transparent_pngs_stay_transparent_opaque_ones_become_jpegs_small_ones_stay_as_they_are()
+    {
+        var folder = Directory.CreateTempSubdirectory("bt-foto-").FullName;
+        try
+        {
+            ImageReducer.Result? Reduce(string name, byte[] bytes)
+            {
+                var path = Path.Combine(folder, name);
+                File.WriteAllBytes(path, bytes);
+                return ImageReducer.Reduce(path);
+            }
+            var logo = Reduce("logo.png", Photo(2600, 2600, SKEncodedImageFormat.Png, hole: true))!;
+            Assert.Equal(("image/png", 1920, 1920), (logo.Type, logo.Width, logo.Height));
+            using (var image = Decode(logo.Bytes))
+            {
+                Assert.Equal(0, image.GetPixel(100, 100).Alpha);   // il buco resta un buco
+                Assert.Equal(255, image.GetPixel(1500, 1500).Alpha);
+            }
+            Assert.Equal("image/jpeg", Reduce("foto.png", Photo(3000, 2000, SKEncodedImageFormat.Png))!.Type);
+            Assert.Null(Reduce("piccola.jpg", Photo(1600, 900)));   // già leggera: l'originale
+            Assert.Null(Reduce("pagina.jpg", Encoding.UTF8.GetBytes("non sono una foto")));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     [Fact]

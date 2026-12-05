@@ -16,11 +16,15 @@
     <Product>Bluetech Display Agent</Product>
     <Description>Legge lo scontrino scritto da Passepartout Menu e lo manda al monitor cliente.</Description>
     <Copyright>Bluetech</Copyright>
+    <!-- La libreria grafica nativa (Skia, per alleggerire le foto) dentro l'exe unico: si aggiorna sostituendo solo l'exe. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.13" />
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
+    <!-- Le copie leggere delle foto per gli schermi (Aspetto/ImageReducer.cs). MIT; Skia BSD. -->
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <!-- Solo il decodificatore dei QR: per leggere il link dello scontrino digitale dal PNG della cassa. -->
     <PackageReference Include="ZXing.Net" Version="0.16.10" />
   </ItemGroup>
@@ -48,7 +52,8 @@
     <None Remove="Server\fonts\**" />
     <EmbeddedResource Include="Server\fonts\*.woff2;Server\fonts\fonts.css" LogicalName="fonts/%(Filename)%(Extension)" />
     <None Include="Server\fonts\licenze\*" Link="licenze-font\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <!-- Le licenze delle librerie dentro l'exe (ZXing.Net Apache 2.0, QrCodeGenerator MIT): anche loro accanto all'exe. -->
+    <!-- Le licenze delle librerie dentro l'exe (ZXing.Net Apache 2.0, QrCodeGenerator MIT, SkiaSharp MIT con Skia e gli
+         altri componenti nativi): anche loro accanto all'exe. -->
     <None Include="Licenze\*" Link="licenze\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- La PWA di /cliente: manifest, service worker, pagina di attesa, script dell'installazione, icone. -->
     <Content Remove="Server\pwa\**" />
@@ -61,5 +66,12 @@
     <!-- Il QR della stampa di prova: porta a example.com, con la geometria di quello di Satispay. -->
     <EmbeddedResource Include="..\..\samples\qr-di-prova-geometria-satispay.txt" LogicalName="qr-prova.txt" Link="Server\qr-prova.txt" />
   </ItemGroup>
+
+  <!-- I simboli di debug della libreria nativa (80 MB) non servono a chi installa. -->
+  <Target Name="SenzaSimboliNativi" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libSkiaSharp.pdb'" />
+    </ItemGroup>
+  </Target>
 
 </Project>
