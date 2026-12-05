@@ -1187,7 +1187,7 @@ function renderLocale() {
   const L = S.locale;
   const keep = $("main").scrollTop;
   const blocks = [
-    blockIdentity(L), blockTheme(L), blockColors(L), blockShape(L), blockBackground(L), blockAttraction(L), blockScreenSize(L), blockBill(L), blockTexts(L), blockSale(L),
+    blockIdentity(L), blockTheme(L), blockColors(L), blockShape(L), blockBackground(L), blockAttraction(L), blockScreenSize(L), blockBill(L), blockFit(L), blockTexts(L), blockSale(L),
   ];
   const bar = el("div", { id: "savebar", hidden: true },
     el("div", { class: "grow" }, el("i"), el("span", { id: "savebartext" })),
@@ -1464,6 +1464,30 @@ function blockBill(L) {
     el("p", { class: "hint" }, "Mentre si ordina il monitor mostra solo cosa è stato battuto, con la vetrina in grande; i prezzi e il totale arrivano quando la cassa stampa il conto."),
     toggle("Righe compatte", sc.RigheCompatte, (v) => { sc.RigheCompatte = v; localeChanged(true); }),
     el("p", { class: "hint" }, "Righe più alte sui monitor piccoli (10\"–12\"): ci stanno meno righe, ma si leggono da più lontano."));
+}
+
+const FIT_PLACES = [["Attesa", "Nell'attesa"], ["Conto", "Accanto al conto"], ["Grazie", "Nel Grazie"], ["Scontrino", "Nella reclame dello scontrino"]];
+const FIT_MODES = [["riempi", "Riempi"], ["intera", "Intera"], ["segui", "Segui il contenuto"]];
+
+/** Come foto e video riempiono il riquadro, posto per posto (Riempi, Intera, Segui il contenuto). */
+function blockFit(L) {
+  const sc = L.Schermo;
+  const fits = sc.Ritaglio = sc.Ritaglio || {};
+  const rows = FIT_PLACES.map(([key, label]) => {
+    const fit = fits[key] = fits[key] || { Modo: "riempi", Altrimenti: "intera" };
+    const modes = key === "Attesa" ? FIT_MODES.slice(0, 2) : FIT_MODES;
+    return el("div", { class: "field" }, el("span", { class: "label" }, label),
+      seg(modes, fit.Modo, (v) => { fit.Modo = v; localeChanged(true); }),
+      fit.Modo === "segui"
+        ? el("div", { class: "row" }, el("span", { class: "hint" }, "Se non ci sta"), seg(FIT_MODES.slice(0, 2), fit.Altrimenti, (v) => { fit.Altrimenti = v; localeChanged(true); }))
+        : null);
+  });
+  return block("Foto e video nei riquadri", null,
+    el("p", { class: "hint" }, "Riempi: la foto copre tutto il riquadro e si taglia attorno al punto di fuoco. Intera: si vede tutta, e attorno c'è la stessa immagine sfocata invece delle bande nere. "
+      + "Segui il contenuto: il riquadro prende tutta la larghezza ed è alto quanto la foto o il video, quindi un video verticale fa un riquadro verticale; se così non ci sta, si ferma al bordo e dentro vale Riempi o Intera."),
+    el("div", { class: "grid2" }, rows),
+    el("p", { class: "hint" }, "Nell'attesa il riquadro è lo schermo intero: un contenuto verticale con Riempi si vede per circa un terzo, guardalo nell'anteprima prima di salvare. "
+      + "Le foto con le scritte non si tagliano mai."));
 }
 
 function blockTexts(L) {

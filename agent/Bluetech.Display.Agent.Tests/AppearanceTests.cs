@@ -714,6 +714,8 @@ public sealed class AppearanceTests
             ["Identita"] = new JsonObject { ["NomeLocale"] = "Bar Centrale" },
             ["Aspetto"] = new JsonObject { ["Tema"] = "notturno", ["Modo"] = "fisso" },
             ["Scritte"] = new JsonObject { ["Benvenuto"] = "Benvenuti", ["Scorrevole"] = " Happy hour dalle 18 alle 20 ", ["TitoloConto"] = "Il tuo conto", ["Grazie"] = "Grazie" },
+            // Il ritaglio per posto: con gli spazi del pannello, e un posto che la bozza non manda (vale quello di serie).
+            ["Schermo"] = new JsonObject { ["Ritaglio"] = new JsonObject { ["Conto"] = new JsonObject { ["Modo"] = " segui ", ["Altrimenti"] = "riempi" }, ["Grazie"] = null } },
             ["Contenuti"] = new JsonObject
             {
                 ["Media"] = new JsonArray(new JsonObject { ["Id"] = uploaded, ["Nome"] = "Aperitivo", ["HaScritte"] = true, ["Focus"] = new JsonObject { ["X"] = 0.2, ["Y"] = 0.4 } }),
@@ -734,6 +736,9 @@ public sealed class AppearanceTests
         Assert.Equal("notturno", (string)config["screen"]!["tema"]!);
         Assert.Equal("Bar Centrale", (string)config["screen"]!["identita"]!["nomeLocale"]!);
         Assert.Equal("Happy hour dalle 18 alle 20", (string)config["ticker"]!);
+        var fits = config["screen"]!["ritaglio"]!;
+        Assert.Equal(("segui", "riempi", "riempi", "intera"), ((string)fits["conto"]!["modo"]!, (string)fits["conto"]!["altrimenti"]!,
+            (string)fits["grazie"]!["modo"]!, (string)fits["grazie"]!["altrimenti"]!));
         var idle = config["showcase"]!["attesa"]!;
         Assert.Equal([uploaded, "promo1"], idle["sequenza"]!.AsArray().Select(i => (string)i!));   // l'id della promozione lo dà l'Agent
         var photo = idle["elementi"]![0]!["media"]!;
@@ -745,6 +750,8 @@ public sealed class AppearanceTests
         var stored = settings["Marchi"]![0]!;
         Assert.Equal("https://example.com/registrati", (string)stored["Contenuti"]!["Promozioni"]![0]!["Qr"]!);
         Assert.Equal("D", (string)stored["Contenuti"]!["Promozioni"]![0]!["Modello"]!);
+        var storedFits = stored["Schermo"]!["Ritaglio"]!;
+        Assert.Equal(("segui", "riempi"), ((string)storedFits["Conto"]!["Modo"]!, (string)storedFits["Grazie"]!["Modo"]!));   // senza spazi; il posto mancante di serie
         Assert.Equal("Aperitivo", (string)stored["Contenuti"]!["Media"]![0]!["Nome"]!);
         Assert.Equal("in-onda", (string)settings["Stati"]!["locale"]!["vetrina1"]!["stato"]!);
         Assert.Equal("cassa1", (string)settings["Stati"]!["locale"]!["vetrina1"]!["dove"]![0]!["cassa"]!);
@@ -757,6 +764,35 @@ public sealed class AppearanceTests
         var log = JsonNode.Parse(await agent.Admin.GetStringAsync("/api/bo/log"))!;
         Assert.Contains(log["righe"]!.AsArray(), l => ((string)l!).Contains("il locale e le vetrine e i contenuti cambiati dal back office"));
         Assert.Contains(log["righe"]!.AsArray(), l => ((string)l!).Contains("attesa: Happy hour, accanto al conto: niente, Grazie: niente"));
+    }
+
+    [Fact]
+    public void Photos_and_videos_fill_their_frame_place_by_place()
+    {
+        var settings = WithCash();
+        var fits = settings.Marchi[0].Schermo.Ritaglio;
+        var screen = ScreenConfig.Build(settings, "cassa1", DateTime.Now, Qr)["screen"]!;
+        Assert.All(new[] { "attesa", "conto", "grazie", "scontrino" }, place =>
+            Assert.Equal(("riempi", "intera"), ((string)screen["ritaglio"]![place]!["modo"]!, (string)screen["ritaglio"]![place]!["altrimenti"]!)));   // com'era prima
+
+        fits.Attesa = new MediaFit { Modo = "intera" };
+        fits.Conto = new MediaFit { Modo = "segui", Altrimenti = "riempi" };
+        fits.Grazie = null;   // un file di prima, o una bozza senza: vale quello di serie
+        Assert.Null(settings.Validate());
+        screen = ScreenConfig.Build(settings, "cassa1", DateTime.Now, Qr)["screen"]!;
+        Assert.Equal(("intera", "segui", "riempi", "riempi"), ((string)screen["ritaglio"]!["attesa"]!["modo"]!, (string)screen["ritaglio"]!["conto"]!["modo"]!,
+            (string)screen["ritaglio"]!["conto"]!["altrimenti"]!, (string)screen["ritaglio"]!["grazie"]!["modo"]!));
+
+        // Nell'attesa il riquadro è lo schermo: niente Segui. E niente modi che lo schermo non conosce.
+        fits.Attesa.Modo = "segui";
+        Assert.Contains("Il locale: nell'attesa foto e video riempiono lo schermo o si vedono interi.", settings.Validate());
+        Assert.Equal("riempi", (string)ScreenConfig.Build(settings, "cassa1", DateTime.Now, Qr)["screen"]!["ritaglio"]!["attesa"]!["modo"]!);
+        fits.Attesa.Modo = "riempi";
+        fits.Scontrino!.Modo = "stretch";
+        Assert.Contains("Il locale: nella reclame dello scontrino foto e video riempiono il riquadro, si vedono interi o il riquadro segue il contenuto.", settings.Validate());
+        fits.Scontrino.Modo = "segui";
+        fits.Scontrino.Altrimenti = "segui";
+        Assert.Contains("Il locale: nella reclame dello scontrino, quando il contenuto non ci sta, riempie il riquadro o si vede intero.", settings.Validate());
     }
 
     [Fact]

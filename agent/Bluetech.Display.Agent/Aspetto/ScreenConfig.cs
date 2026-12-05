@@ -96,6 +96,7 @@ public static class ScreenConfig
         screen["ingrandimento"] = Math.Clamp(behaviour.Ingrandimento, BrandScreen.MinZoom, BrandScreen.MaxZoom);
         screen["prezziSoloSulConto"] = behaviour.PrezziSoloSulConto;
         screen["righeCompatte"] = behaviour.RigheCompatte;
+        screen["ritaglio"] = Fits(behaviour.Ritaglio);
         screen["showLastItemPhoto"] = false;   // il file della cassa non ha le foto degli articoli
         screen["scritte"] = new JsonObject
         {
@@ -224,6 +225,21 @@ public static class ScreenConfig
     static int QrSize(int percent) => Math.Clamp(percent, DigitalReceiptConfig.MinQr, DigitalReceiptConfig.MaxQr);
 
     /// <summary>Le larghezze delle colonne dello scontrino su 24; se non vanno (non dovrebbe: le controlla il salvataggio), quelle del design.</summary>
+    /// <summary>Il ritaglio per posto; un valore che lo schermo non conosce vale quello di serie.</summary>
+    static JsonObject Fits(MediaFitSettings? fits)
+    {
+        var result = new JsonObject();
+        foreach (var (place, _, fit) in (fits ?? new()).Places())
+        {
+            result[place] = new JsonObject
+            {
+                ["modo"] = fit != null && MediaFit.ModesFor(place).Contains(fit.Modo) ? fit.Modo : "riempi",
+                ["altrimenti"] = fit != null && MediaFit.Fallbacks.Contains(fit.Altrimenti) ? fit.Altrimenti : "intera",
+            };
+        }
+        return result;
+    }
+
     static JsonArray Widths(List<int>? widths, int[] defaults, int min, int max) =>
         new((AgentSettings.WidthProblem(widths, defaults.Length, min, max) == null ? widths! : [.. defaults]).Select(w => (JsonNode)w).ToArray());
 

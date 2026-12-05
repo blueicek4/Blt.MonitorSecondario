@@ -318,6 +318,11 @@ public static class BrandApi
             screen.Attrazione = Clean(screen.Attrazione);
             screen.ColonnaAllineamento = Clean(screen.ColonnaAllineamento);
             screen.QrPagamento = Clean(screen.QrPagamento);
+            var fits = screen.Ritaglio ??= new();
+            fits.Attesa = CleanFit(fits.Attesa);
+            fits.Conto = CleanFit(fits.Conto);
+            fits.Grazie = CleanFit(fits.Grazie);
+            fits.Scontrino = CleanFit(fits.Scontrino);
             brand.Schermo = screen;
         }
         if (patch.Scritte is { } texts)

@@ -482,6 +482,13 @@ html.nocursor, html.nocursor * { cursor: none !important; }
 .slide .media.bands img, .slide .media.bands video { object-fit: contain; }
 :root[data-motion='full'] .slide .media.kb > img { animation: bt-kb-a 9s linear both; }
 :root[data-motion='full'] .slide .media.kb.alt > img { animation-name: bt-kb-b; }
+/* Il ritaglio per posto (Il locale › Foto e video nei riquadri). Riempi: copre il riquadro. Intera: si vede tutta, attorno
+   la stessa immagine sfocata. Segui il contenuto: tutta la larghezza del posto, alto quanto il contenuto fino allo spazio
+   che il posto ha (l'altezza la mette lo schermo, shapeFrames); oltre, dentro vale Riempi o Intera. */
+.media > .fill { position: absolute; inset: -8%; background: center / cover no-repeat; filter: blur(28px) brightness(0.72); }
+.media[data-fit='intera'] > img, .media[data-fit='intera'] > video,
+.media[data-fit='segui'][data-else='intera'] > img, .media[data-fit='segui'][data-else='intera'] > video { object-fit: contain; }
+.adcard .media.shaped, .adcard.media-only .media.shaped { aspect-ratio: auto; }
 /* Schermo virtuale (il secondo schermo del Nebullar, che il POS porta al pannello via USB comprimendolo): nell'attesa le
    foto cambiano con un taglio netto e restano ferme, senza zoom e senza scritte che entrano. Ogni fotogramma di una
    dissolvenza a tutto schermo quel canale lo trasmette male, e l'errore resta sull'immagine. */
@@ -960,14 +967,89 @@ function withoutQr(item) {
 const isPromo = (item) => item.tipo === "promozione";
 const hasWords = (item) => !!(item.titolo || item.testo);
 
+/** Come foto e video riempiono il riquadro di un posto (attesa, conto, grazie, scontrino). Di serie Riempi. */
+function fitOf(place) {
+  const f = (screenCfg().ritaglio || {})[place] || {};
+  const modes = place === "attesa" ? ["riempi", "intera"] : ["riempi", "intera", "segui"];
+  return { modo: modes.includes(f.modo) ? f.modo : "riempi", altrimenti: f.altrimenti === "riempi" ? "riempi" : "intera" };
+}
+
+// La forma di foto e video (larghezza / altezza) per indirizzo: saputa prima, il riquadro di Segui non salta al primo giro.
+const shapes = new Map();
+
+function learnShape(item) {
+  const m = item && item.media;
+  if (!m || !m.src || shapes.has(m.src)) return;
+  shapes.set(m.src, 0);
+  const done = (w, h) => { if (w && h) shapes.set(m.src, w / h); };
+  const still = item.tipo === "video" ? m.poster || m.posterBlur : m.src;   // il fotogramma ha la forma del video
+  if (still) { const img = new Image(); img.onload = () => done(img.naturalWidth, img.naturalHeight); img.src = still; return; }
+  const video = document.createElement("video");
+  video.preload = "metadata";
+  video.muted = true;
+  video.addEventListener("loadedmetadata", () => { done(video.videoWidth, video.videoHeight); video.removeAttribute("src"); video.load(); }, { once: true });
+  video.src = m.src;
+}
+
+/** Segui il contenuto: la forma, appena si sa; l'altezza la mette shapeFrames quando la scheda è nella pagina. */
+function followShape(box, src, node) {
+  const set = (ratio) => {
+    if (!ratio || !isFinite(ratio)) return;
+    shapes.set(src, ratio);
+    box.dataset.ar = String(Math.min(3, Math.max(0.4, ratio)));
+    box.classList.add("shaped");
+    if (!box.isConnected) return;
+    if (box.closest("#receiptgrid")) renderReceipt(true);   // lo scontrino rifà i conti dello spazio con la forma vera
+    else shapeFrames(box.closest(".adcard") || box);
+  };
+  if (shapes.get(src)) { set(shapes.get(src)); return; }
+  if (node.tagName === "VIDEO") node.addEventListener("loadedmetadata", () => set(node.videoWidth / node.videoHeight), { once: true });
+  else node.addEventListener("load", () => set(node.naturalWidth / node.naturalHeight), { once: true });
+}
+
+/**
+ * Il riquadro di Segui il contenuto alto quanto il contenuto alla larghezza del posto, mai oltre lo spazio che il posto
+ * ha: oltre, il riquadro si ferma lì e dentro vale Riempi o Intera. Da rifare quando cambia la disposizione.
+ */
+function shapeFrames(scope) {
+  const where = scope || document;
+  const boxes = where.matches && where.matches(".media.shaped") ? [where] : [...where.querySelectorAll(".media.shaped")];
+  for (const box of boxes) {
+    const ratio = Number(box.dataset.ar);
+    const card = box.closest(".adcard");
+    if (!ratio || !card || !box.isConnected || !box.offsetWidth) continue;
+    const others = card.offsetHeight - box.offsetHeight;   // testi e QR della scheda
+    const natural = box.offsetWidth / ratio;
+    box.style.height = Math.round(Math.max(40, Math.min(natural, frameRoom(card) - others))) + "px";
+  }
+}
+
+/** L'altezza che una scheda ha nel suo posto. */
+function frameRoom(card) {
+  if (card.closest("#sidestack")) {
+    const dots = $("sidedots");
+    const body = $("bill").querySelector(".body");
+    return body.clientHeight * (layoutName() === "portrait" ? 0.46 : 1) - (dots.childElementCount ? dots.offsetHeight + 14 : 0);
+  }
+  if (card.closest("#thanksad")) return layoutName() === "portrait" ? $("thanks").clientHeight * 0.42 : $("thanksad").clientHeight;
+  // Nello scontrino lo spazio lo divide lo scontrino: in colonne al massimo 4:5; in fila (verticale) non più alta del
+  // 16:9 di sempre, se no la carta e il QR la farebbero cadere.
+  return layoutName() === "wide" || layoutName() === "narrow" ? card.offsetWidth * 1.25 : card.offsetWidth * 9 / 16;
+}
+
 function mediaNode(item, options) {
   const o = options || {};
+  const fit = o.fit || { modo: "riempi", altrimenti: "intera" };
   const m = item.media;
   const box = el("div", "media");
   if (!m) return box;
   const bands = m.scritte && layoutName() !== "wide";   // una foto con le scritte non si ritaglia: fasce (SPEC §16)
-  if (bands) box.classList.add("bands");
-  if (o.kb && !bands) box.classList.add("kb");
+  // Con Riempi le foto con le scritte hanno le fasce di sempre; Intera e Segui le mostrano comunque intere.
+  if (bands && fit.modo === "riempi") box.classList.add("bands");
+  if (fit.modo !== "riempi") box.dataset.fit = fit.modo;
+  if (fit.modo === "segui") box.dataset.else = bands ? "intera" : fit.altrimenti;
+  const whole = fit.modo === "intera" || box.dataset.else === "intera";
+  if (o.kb && !bands && fit.modo === "riempi") box.classList.add("kb");
   if (o.alt) box.classList.add("alt");
   const position = m.focus ? (m.focus.x * 100).toFixed(1) + "% " + (m.focus.y * 100).toFixed(1) + "%" : "50% 50%";
   const eco = root.dataset.motion === "eco";
@@ -988,6 +1070,13 @@ function mediaNode(item, options) {
     img.src = item.tipo === "video" ? m.poster || m.posterBlur : m.src;
     box.append(img);
   }
+  const still = item.tipo === "video" ? m.posterBlur || m.poster : m.src;
+  if (whole && still) {
+    const fill = el("div", "fill");
+    fill.style.backgroundImage = 'url("' + still + '")';
+    box.prepend(fill);
+  }
+  if (fit.modo === "segui") followShape(box, m.src, box.lastChild);
   return box;
 }
 
@@ -1013,11 +1102,11 @@ function buildCard(item, options) {
   const o = options || {};
   if (!isPromo(item)) {
     const card = el("div", "adcard media-only");
-    card.append(mediaNode(item, { loop: o.loop, onEnded: o.onEnded }));
+    card.append(mediaNode(item, { loop: o.loop, onEnded: o.onEnded, fit: o.fit }));
     return card;
   }
   const card = el("div", "adcard promo model-" + item.modello);
-  if (item.media && o.photo !== false) card.append(mediaNode(item, {}));
+  if (item.media && o.photo !== false) card.append(mediaNode(item, { fit: o.fit }));
   const copy = el("div", "copy");
   if (item.etichetta && LABELS[item.etichetta]) copy.append(el("span", "label", LABELS[item.etichetta]));
   if (item.titolo && item.modello !== "B") copy.append(el("h3", item.titolo.length > 36 ? "long" : "", item.titolo));
@@ -1078,7 +1167,7 @@ function buildSlide(item, alt) {
     // Un video da solo nella vetrina gira in loop da sé; con altri elementi, finito passa al successivo. Il nodo della
     // slide resta fuori dalla pagina (i suoi figli passano a uno dei due livelli): conta il livello dove sta il video.
     const alone = onlyItem();
-    const media = mediaNode(item, { kb: true, alt, loop: alone, onEnded: alone ? null : () => {
+    const media = mediaNode(item, { kb: true, alt, loop: alone, fit: fitOf("attesa"), onEnded: alone ? null : () => {
       const layer = media.parentElement;
       if (layer && layer.classList.contains("on") && !layer.classList.contains("out-fade")) nextSlide();
     } });
@@ -1224,7 +1313,7 @@ function columnStep() {
 
 function showColumnItem(item) {
   const scene = root.dataset.side === "scene";
-  const node = scene ? buildScene(item) : buildCard(item, { photo: layoutName() !== "narrow", qrSize: cssNumber("--qr-col") || 200,
+  const node = scene ? buildScene(item) : buildCard(item, { photo: layoutName() !== "narrow", qrSize: cssNumber("--qr-col") || 200, fit: fitOf("conto"),
     onEnded: () => { if (columnRunning && columnShown && columnShown.id === item.id) columnStep(); } });
   const stack = $("sidestack");
   for (const old of [...stack.children]) {
@@ -1236,6 +1325,7 @@ function showColumnItem(item) {
   }
   node.classList.add("in");
   stack.append(node);
+  shapeFrames(node);
   play(node);
   const distinct = [...new Set(columnItems.map((i) => i.id))];
   document.querySelectorAll("#sidedots i").forEach((dot, i) => dot.classList.toggle("on", distinct[i] === item.id));
@@ -1245,7 +1335,7 @@ function showColumnItem(item) {
 
 /** La scena dei "prezzi solo sul conto": la vetrina grande al centro, la lista stretta di lato (SPEC §2.2.1). */
 function buildScene(item) {
-  if (!isPromo(item)) return buildCard(item, { loop: true });
+  if (!isPromo(item)) return buildCard(item, { loop: true, fit: fitOf("conto") });
   const scene = el("div", "scene");
   if (item.etichetta && LABELS[item.etichetta]) scene.append(el("span", "label", LABELS[item.etichetta]));
   if (item.titolo) scene.append(el("h2", "", item.titolo));
@@ -1313,6 +1403,7 @@ function nextThanksItem() {
 }
 
 function refreshShowcases() {
+  for (const [place, from] of [["conto", "conto"], ["grazie", "grazie"], ["scontrino", "grazie"]]) if (fitOf(place).modo === "segui") itemsOf(from).forEach(learnShape);
   playlist(idleList());
   refreshColumn();
 }
@@ -1798,9 +1889,10 @@ function fillThanks() {
     card.append(box, words);
     area.append(card);
   } else if (thanksItem) {
-    const card = buildCard(thanksItem, { loop: true, qrSize: cssNumber("--qr-thanks") || 252, photo: layoutName() !== "palmare" });
+    const card = buildCard(thanksItem, { loop: true, qrSize: cssNumber("--qr-thanks") || 252, photo: layoutName() !== "palmare", fit: fitOf("grazie") });
     card.classList.add("card-ad");
     area.append(card);
+    shapeFrames(card);
     play(card);
   }
   $("thanks").classList.toggle("alone", !area.childElementCount);
@@ -1962,11 +2054,11 @@ function paperBlock(r, two, limit) {
 }
 
 let receiptKey = "";
-function renderReceipt() {
+function renderReceipt(again) {
   const r = state.receipt;
   if (!r) return;
-  const key = JSON.stringify([r.id, r.paper, r.paperMessage, layoutName(), root.dataset.format, attr(), screenCfg().receipt]);
-  if (key === receiptKey) return;
+  const key = JSON.stringify([r.id, r.paper, r.paperMessage, layoutName(), root.dataset.format, attr(), screenCfg().receipt, screenCfg().ritaglio]);
+  if (key === receiptKey && !again) return;
   const firstTime = !receiptKey.startsWith(JSON.stringify([r.id]).slice(0, -1));
   receiptKey = key;
   const grid = $("receiptgrid");
@@ -1983,10 +2075,11 @@ function renderReceipt() {
       for (const b of column) {
         if (b.tipo === "qr") col.append(qrBlock(r, b.riga !== "piena" && layoutName() !== "palmare"));
         else if (b.tipo === "carta") col.append(paperBlock(r, paperMode.startsWith("two"), paperMode === "two-limit" ? 48 : paperMode === "limit" ? 24 : paperMode.startsWith("limit-") ? Number(paperMode.slice(6)) : 0));
-        else if (b.tipo === "reclame") { const ad = receiptAd(); if (ad) { const card = buildCard(ad, { loop: true, qrSize: cssNumber("--qr-receipt-half") || 200 }); card.classList.add("rblock-ad"); col.append(card); play(card); } }
+        else if (b.tipo === "reclame") { const ad = receiptAd(); if (ad) { const card = buildCard(ad, { loop: true, qrSize: cssNumber("--qr-receipt-half") || 200, fit: fitOf("scontrino") }); card.classList.add("rblock-ad"); col.append(card); play(card); } }
       }
       grid.append(col);
     }
+    shapeFrames(grid);
     grid.querySelectorAll(".rblock-qr").forEach((block) => sizeReceiptQr(block, r.png));
     if (!firstTime) grid.querySelectorAll(".col > *").forEach((n) => { n.style.animation = "none"; });
   };
@@ -2118,6 +2211,7 @@ function render() {
   if (now === "thanks") renderThanks(before !== "thanks");
   if (now === "thanks" && before !== "thanks") { const section = $("thanks"); section.classList.add("on"); }
   if (now === "receipt") renderReceipt();
+  shapeFrames();
   backgroundPlayback();
 }
 

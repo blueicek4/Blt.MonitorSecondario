@@ -399,4 +399,10 @@ public static class BackOfficeApi
 
     /// <summary>Un testo facoltativo: null se vuoto.</summary>
     internal static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    /// <summary>Un ritaglio della bozza: mancante vale quello di serie, i testi senza spazi.</summary>
+    internal static MediaFit CleanFit(MediaFit? fit) => new()
+    {
+        Modo = fit?.Modo is { } mode ? Clean(mode) : "riempi",
+        Altrimenti = fit?.Altrimenti is { } otherwise ? Clean(otherwise) : "intera",
+    };
 }

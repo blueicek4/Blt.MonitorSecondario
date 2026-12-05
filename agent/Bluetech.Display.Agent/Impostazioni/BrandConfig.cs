@@ -123,6 +123,40 @@ public sealed class BrandScreen
     public bool PrezziSoloSulConto { get; set; }
     /// <summary>Righe più grandi sul formato stretto (due righe in meno a video).</summary>
     public bool RigheCompatte { get; set; }
+    /// <summary>Come foto e video riempiono il loro riquadro, posto per posto. Di serie Riempi ovunque, com'era prima.</summary>
+    public MediaFitSettings Ritaglio { get; set; } = new();
+}
+
+/// <summary>
+/// Come foto e video riempiono il riquadro di un posto: "riempi" (coprono il riquadro, tagliati attorno al punto di fuoco),
+/// "intera" (si vedono tutti, il resto con la stessa immagine sfocata) o "segui" (il riquadro prende tutta la larghezza
+/// del posto ed è alto quanto il contenuto; se così non ci sta, si ferma al bordo e dentro vale <see cref="Altrimenti"/>).
+/// Nell'attesa il riquadro è lo schermo: solo riempi o intera. Una foto con le scritte non si taglia mai.
+/// </summary>
+public sealed class MediaFit
+{
+    public static readonly string[] Modes = ["riempi", "intera", "segui"];
+    public static readonly string[] Fallbacks = ["riempi", "intera"];
+
+    public string Modo { get; set; } = "riempi";
+    /// <summary>Con "segui", quando il contenuto è più alto dello spazio del posto.</summary>
+    public string Altrimenti { get; set; } = "intera";
+
+    /// <summary>I modi possibili in un posto: nell'attesa il riquadro è lo schermo intero.</summary>
+    public static string[] ModesFor(string place) => place == "attesa" ? Fallbacks : Modes;
+}
+
+/// <summary>Il ritaglio per posto: l'attesa, la colonna accanto al conto, il Grazie e la reclame dello scontrino.</summary>
+public sealed class MediaFitSettings
+{
+    public MediaFit? Attesa { get; set; } = new();
+    public MediaFit? Conto { get; set; } = new();
+    public MediaFit? Grazie { get; set; } = new();
+    public MediaFit? Scontrino { get; set; } = new();
+
+    /// <summary>Il posto come lo chiama lo schermo, come lo dice il pannello, e il suo ritaglio.</summary>
+    public IEnumerable<(string Place, string Words, MediaFit? Fit)> Places() =>
+        [("attesa", "nell'attesa", Attesa), ("conto", "accanto al conto", Conto), ("grazie", "nel Grazie", Grazie), ("scontrino", "nella reclame dello scontrino", Scontrino)];
 }
 
 public sealed class BrandTexts

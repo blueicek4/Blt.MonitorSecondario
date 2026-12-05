@@ -128,7 +128,7 @@ piatto, scelto per la sua cassa, il giorno e l'ora.
 |---|---|
 | `Versione` | 3. Un file della versione 2 (o della prima) si porta alla 3 da solo all'avvio: quello di prima resta come `impostazioni.v2.bak` e il log dice riga per riga cosa è stato spostato (l'aspetto nel primo marchio, i dispositivi negli schermi con la disposizione come eccezione, casse, giorni e orari di ogni set in una regola con il nome del set, due regole uguali in una sola, i set nelle vetrine) |
 | `Installazione` | `Rete` (`Porta` 5080, `ApertoInRete`, `Https`: valgono dal riavvio; una porta già usata viene rifiutata), `BackOfficeDallaRete`, `Accessi` (un hash PBKDF2 per ruolo, `titolare` e `tecnico`: le password non ci sono, né in chiaro né cifrate), `Demo`, `Loghi` e `Media` (i loghi dei kit ufficiali di Bluetech e di Satispay) |
-| `Marchi` | Uno per locale: un'installazione può servire il bar e il ristorante dello stesso edificio. `Identita` (nome, sottotitolo, loghi), `Aspetto` (tema, giorno e notte, colori, caratteri, angoli, vetro, firma, sfondo), `Schermo` (animazioni, attrazione, larghezza del conto, colonna accanto, QR del pagamento e la sua dimensione, prezzi solo sul conto, righe compatte, cornice, ingrandimento), `Scritte`, `Vendita` (chiusura del conto, scontrino digitale con i sei posti, le larghezze delle colonne e la dimensione del QR) e `Contenuti` (`Media`, `Promozioni`, `Regole`, `Vetrine`) |
+| `Marchi` | Uno per locale: un'installazione può servire il bar e il ristorante dello stesso edificio. `Identita` (nome, sottotitolo, loghi), `Aspetto` (tema, giorno e notte, colori, caratteri, angoli, vetro, firma, sfondo), `Schermo` (animazioni, attrazione, larghezza del conto, colonna accanto, QR del pagamento e la sua dimensione, prezzi solo sul conto, righe compatte, cornice, ingrandimento, `Ritaglio` di foto e video per posto), `Scritte`, `Vendita` (chiusura del conto, scontrino digitale con i sei posti, le larghezze delle colonne e la dimensione del QR) e `Contenuti` (`Media`, `Promozioni`, `Regole`, `Vetrine`) |
 | `Casse` | `Id`, `Nome`, `Marchio`, `FileCassa` (un `.txt`, fuori dalle cartelle dell'Agent: l'Agent lo cancella dopo averlo letto, quindi il back office rifiuta anche un file che c'è già e non sembra quello del monitor, e l'Agent non tocca mai un file di oltre 256 KB) e le scritte solo sue (`Override.Scritte`) |
 | `Schermi` | `Id`, `Nome`, `Cassa`, `Stampante`, `SchermoAndroid` (`principale`, `secondario`, assente = lo sceglie il dispositivo), `AutorizzatoIl`, l'hash del token (il token vero lo ha solo lo schermo, in un cookie) e le eccezioni dello schermo (`Override`: disposizione `wide`, `narrow`, `portrait`, `palmare`; animazioni, attrazione, larghezza e allineamento del conto, cornice, ingrandimento, dimensione dei due QR) |
 | `Stampanti` | `Id`, `Nome`, `Collegamento` (`rete`, `windows`, `prova`), `Indirizzo`, `LarghezzaMm`, `Colonne`, `TabellaCaratteri`, `QrPuntiPerModulo`, `Taglio`, `TestoRitiro`, `TimeoutSecondi` |
@@ -225,11 +225,18 @@ riusabile fra vetrine) e **come** (tema, modello, attrazione: dello schermo).
   Spettacolo, TROPPO. I QR delle promozioni seguono l'attrazione: nel Grazie da Vivo, anche nell'attesa da Spettacolo,
   accanto al conto solo a TROPPO e a vendita ferma. Il movimento vero è il più basso fra l'attrazione, le animazioni
   scelte, "riduci le animazioni" del sistema e il degrado automatico: sotto 45 fotogrammi al secondo per 3 secondi lo
-  schermo scende di un livello da solo e lo ricorda.
+  schermo scende di un livello da solo e lo ricorda, ma non sotto Leggera (Eco ferma i video della vetrina sul primo
+  fotogramma: solo se lo sceglie il locale).
 - **Il conto** sulla griglia a 24 colonne: largo da 9 a 17 (16 di serie), 8-14 con il QR di pagamento accanto; la card
   è alta quanto le righe e sta in basso, vicino al totale. Righe ripetute riunite a video ("Cestino di tigelle ×2", la
   cassa non cambia), storni barrati che escono dopo 6 secondi, sconti e maggiorazioni con il loro ingresso. "Prezzi solo
   sul conto": mentre si ordina la vetrina in grande e la lista stretta senza importi, poi i prezzi a cascata e il totale.
+- **Foto e video nei riquadri**, posto per posto (attesa, accanto al conto, Grazie, reclame dello scontrino): Riempi
+  (copre il riquadro, tagliato attorno al punto di fuoco; di serie, com'era prima), Intera (si vede tutta, attorno la
+  stessa immagine sfocata) o Segui il contenuto (il riquadro prende tutta la larghezza ed è alto quanto la foto o il
+  video, quindi un video verticale fa un riquadro verticale; se così non ci sta, si ferma al bordo e dentro vale Riempi o
+  Intera, a scelta). Nell'attesa il riquadro è lo schermo: solo Riempi o Intera. Nello scontrino in colonne al massimo
+  4:5, in fila (verticale) non più alto del 16:9. Le foto con le scritte non si tagliano mai.
 - **Vetrine**: per ogni posto va in onda la prima vetrina dell'elenco che vale per la cassa, il giorno e l'ora e ha
   qualcosa da mostrare oggi; le altre valide sono coperte. Cinque stati, sempre visibili: in onda, coperta (da chi),
   fuori orario (quando torna), vuota, spenta. Una regola a cavallo della mezzanotte appartiene al giorno in cui comincia

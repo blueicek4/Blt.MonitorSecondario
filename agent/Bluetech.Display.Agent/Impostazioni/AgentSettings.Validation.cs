@@ -205,6 +205,17 @@ public sealed partial class AgentSettings
             yield return "Il locale: la cornice va da 0 a 100%.";
         if (screen.Ingrandimento is < BrandScreen.MinZoom or > BrandScreen.MaxZoom)
             yield return "Il locale: l'ingrandimento va dal 100 al 150%.";
+        foreach (var (place, words, fit) in (screen.Ritaglio ?? new()).Places())
+        {
+            if (fit == null)
+                continue;
+            if (!MediaFit.ModesFor(place).Contains(fit.Modo))
+                yield return place == "attesa"
+                    ? "Il locale: nell'attesa foto e video riempiono lo schermo o si vedono interi."
+                    : $"Il locale: {words} foto e video riempiono il riquadro, si vedono interi o il riquadro segue il contenuto.";
+            if (!MediaFit.Fallbacks.Contains(fit.Altrimenti))
+                yield return $"Il locale: {words}, quando il contenuto non ci sta, riempie il riquadro o si vede intero.";
+        }
 
         var texts = brand.Scritte;
         foreach (var problem in TextProblems(texts.Benvenuto, texts.Scorrevole, texts.TitoloConto, texts.Grazie))
