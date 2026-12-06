@@ -680,11 +680,19 @@ public final class MainActivity extends Activity {
             return;
         }
         EditText pin = new EditText(this);
-        pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);   // i PIN di prima possono avere lettere
         pin.setHint("PIN del monitor");
+        View content = pin;
+        if (secondScreen) {
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.addView(pin);
+            column.addView(Keypad.create(this, pin));
+            content = column;
+        }
         dialog = new AlertDialog.Builder(this)
                 .setTitle("Bluetech Display")
-                .setView(padded(pin))
+                .setView(padded(content))
                 .setPositiveButton("Conferma", (d, w) -> {
                     if (prefs.checkPin(pin.getText().toString())) {
                         wrongPins = 0;
@@ -936,27 +944,49 @@ public final class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         TextView help = new TextView(this);
-        help.setText("Indirizzo dell'Agent nella rete del locale, per esempio 192.168.1.20:5080, e un PIN che scegli tu: "
-                + "protegge questo menu, l'Agent non lo conosce.\nPoi lo schermo mostra il codice di abbinamento, sei cifre "
-                + "dell'Agent: scrivilo nel back office, in Schermi.");
+        help.setText("Indirizzo dell'Agent nella rete del locale, per esempio 192.168.1.20 (senza porta vale 5080, quella "
+                + "dell'Agent), e un PIN di sole cifre che scegli tu: protegge questo menu, l'Agent non lo conosce.\nPoi lo "
+                + "schermo mostra il codice di abbinamento, sei cifre dell'Agent: scrivilo nel back office, in Schermi.");
         EditText agent = new EditText(this);
         agent.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        agent.setHint("192.168.1.20:5080");
+        agent.setHint("192.168.1.20");
         agent.setText(prefs.agent());
         EditText pin = new EditText(this);
-        pin.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        pin.setHint(firstRun ? "PIN del monitor, lo scegli tu (almeno 4 caratteri)" : "Nuovo PIN (vuoto = non cambia)");
+        // Solo cifre: sullo schermo del cliente c'è il tastierino, non la tastiera di Android.
+        pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        pin.setHint(firstRun ? "PIN del monitor, lo scegli tu (almeno 4 cifre)" : "Nuovo PIN (vuoto = non cambia)");
         EditText confirm = new EditText(this);
-        confirm.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        confirm.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         confirm.setHint("Ripeti il PIN");
         form.addView(help);
         form.addView(agent);
         form.addView(pin);
         form.addView(confirm);
+        View content = form;
+        if (secondScreen) {
+            // Sullo schermo del cliente: i campi a sinistra e il tastierino a destra (in verticale, sotto).
+            Keypad.allowDots(agent);
+            boolean wide = root.getWidth() >= root.getHeight();
+            LinearLayout both = new LinearLayout(this);
+            both.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            both.addView(form, wide ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            View pad = Keypad.create(this, agent, pin, confirm);
+            LinearLayout.LayoutParams padSize = wide ? new LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (wide)
+                padSize.leftMargin = dp(16);
+            both.addView(pad, padSize);
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(padded(both));
+            content = scroll;
+        } else {
+            content = padded(form);
+        }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle(firstRun ? "Bluetech Display — prima configurazione" : "Bluetech Display — configurazione")
-                .setView(padded(form))
+                .setView(content)
                 .setCancelable(!firstRun)
                 .setPositiveButton("Salva", null)
                 .setNegativeButton(firstRun ? "Indietro" : "Annulla", (d, w) -> backToStart());
@@ -966,13 +996,13 @@ public final class MainActivity extends Activity {
             save.setOnClickListener(v -> {
                 String address = Prefs.normalize(agent.getText().toString());
                 if (address == null) {
-                    agent.setError("Indirizzo non valido. Esempio: 192.168.1.20:5080");
+                    agent.setError("Indirizzo non valido. Esempio: 192.168.1.20");
                     return;
                 }
                 String newPin = pin.getText().toString();
                 boolean changePin = firstRun || newPin.length() > 0 || confirm.getText().length() > 0;
-                if (changePin && newPin.length() < Prefs.PIN_MIN_LENGTH) {
-                    pin.setError("Almeno " + Prefs.PIN_MIN_LENGTH + " caratteri");
+                if (changePin && (newPin.length() < Prefs.PIN_MIN_LENGTH || !newPin.matches("[0-9]+"))) {
+                    pin.setError("Almeno " + Prefs.PIN_MIN_LENGTH + " cifre, solo cifre");
                     return;
                 }
                 if (changePin && !newPin.equals(confirm.getText().toString())) {

@@ -14,8 +14,8 @@ android {
         applicationId "it.bluetech.display"
         minSdk 26
         targetSdk 34
-        versionCode 9
-        versionName "1.5.3"
+        versionCode 10
+        versionName "1.5.4"
     }
 
     // Firma v1 (JAR) e v2 insieme: dall'Android 7 in su basta la v2, ma alcuni installatori dei POS guardano ancora la v1.

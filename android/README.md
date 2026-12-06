@@ -17,7 +17,8 @@ non risponde.
    di consentire l'installazione da questa origine: si consente una volta, per il browser o il gestore file usato.
 2. Al primo avvio si sceglie: **Collega all'Agent**, **Modalità demo, senza Agent** (sotto) o, solo se Android vede due
    schermi, **Schermi** (sui POS con due schermi lo schermo del monitor si sceglie anche senza rete). Per l'Agent: il suo **indirizzo**
-   (`192.168.1.20:5080`, senza `http://` viene aggiunto) e il **PIN del monitor** (almeno 4 caratteri), che protegge
+   (`192.168.1.20`: senza `http://` viene aggiunto e, senza porta, vale la 5080 dell'Agent) e il **PIN del monitor**
+   (almeno 4 cifre, solo cifre dalla 1.5.4), che protegge
    configurazione e uscita. **Il PIN lo sceglie chi installa**: non viene dall'Agent e l'Agent non lo conosce.
 3. Lo schermo mostra il **codice di abbinamento**, sei cifre generate dall'Agent (valgono 8 minuti, poi ne arriva un
    altro): si scrive nel back office dell'Agent, in **Schermi**, scegliendo la cassa, per la copia di carta la stampante
@@ -92,8 +93,14 @@ In questo modo:
   dello schermo. Collegando il cavo USB di debug il display del cliente del Nebullar si blocca: le prove sul display
   vanno fatte a cavo scollegato, e adb si usa via rete (`adb tcpip 5555`, poi `adb connect <IP>:5555`).
 - Il monitor non compare tra le app recenti, così dalla cassa non lo si chiude per sbaglio. Configurazione e uscita
-  restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il PIN. La tastiera per
-  scriverlo può comparire sullo schermo principale: dipende da Android.
+  restano i cinque tocchi nell'angolo in alto a sinistra dello schermo del cliente, poi il PIN.
+- Sullo schermo del cliente Android non apre la tastiera (né lì né sulla cassa): dalla 1.5.4 i dialoghi del PIN e della
+  configurazione hanno un **tastierino** con le cifre, la cancellazione (tenuta premuta svuota il campo) e, per
+  l'indirizzo dell'Agent, il punto. Si tocca il campo da scrivere, poi i tasti. L'indirizzo si scrive senza porta
+  (`192.168.1.20`, la 5080 si aggiunge da sola); per una porta diversa serve una tastiera, cioè il monitor sullo schermo
+  principale. Per questo i PIN nuovi sono di sole cifre. Un PIN di prima con lettere funziona ancora con una tastiera:
+  se il monitor è già sullo schermo del cliente, dal back office si sceglie "Schermo principale", si cambia il PIN con
+  la tastiera di Android e si torna a "Secondo schermo".
 
 ### Lo schermo scelto dal back office
 

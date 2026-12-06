@@ -21,6 +21,8 @@ import javax.crypto.spec.PBEKeySpec;
  */
 final class Prefs {
     static final int PIN_MIN_LENGTH = 4;
+    /** La porta dell'Agent di serie: si aggiunge da sola se il tecnico scrive solo l'indirizzo (192.168.1.20). */
+    static final int AGENT_PORT = 5080;
     private static final int ITERATIONS = 20000;
 
     private final SharedPreferences store;
@@ -148,7 +150,9 @@ final class Prefs {
 
     /**
      * L'indirizzo scritto dal tecnico, ripulito: "192.168.1.20:5080", "http://pc-cassa:5080/auth" o ".../cliente"
-     * diventano "http://192.168.1.20:5080" e "http://pc-cassa:5080". Null se non è un indirizzo.
+     * diventano "http://192.168.1.20:5080" e "http://pc-cassa:5080". Senza http:// e senza porta vale la porta
+     * dell'Agent ("192.168.1.20" → "http://192.168.1.20:5080": sullo schermo del cliente il tastierino non ha i due
+     * punti); con http:// scritto, la porta di serie del protocollo. Null se non è un indirizzo.
      */
     static String normalize(String text) {
         if (text == null)
@@ -156,7 +160,8 @@ final class Prefs {
         String value = text.trim();
         if (value.isEmpty())
             return null;
-        if (!value.contains("://"))
+        boolean bare = !value.contains("://");
+        if (bare)
             value = "http://" + value;
         Uri uri = Uri.parse(value);
         String scheme = uri.getScheme();
@@ -167,6 +172,8 @@ final class Prefs {
         StringBuilder result = new StringBuilder(scheme.toLowerCase()).append("://").append(host);
         if (uri.getPort() > 0)
             result.append(':').append(uri.getPort());
+        else if (bare)
+            result.append(':').append(AGENT_PORT);
         return result.toString();
     }
 }
