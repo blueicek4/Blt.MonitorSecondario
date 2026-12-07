@@ -1,6 +1,7 @@
 package it.bluetech.display;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -28,7 +29,7 @@ final class NfcFinder extends View {
         void finished(NfcGrid.Result result);
     }
 
-    static final int INTRO_SECONDS = 8;
+    static final int INTRO_SECONDS = 12;
     static final int CELL_SECONDS = 3;
     private static final long INTRO_MS = INTRO_SECONDS * 1000L;
     private static final long CELL_MS = CELL_SECONDS * 1000L;
@@ -52,6 +53,10 @@ final class NfcFinder extends View {
     private long started;
     private boolean over;
     private NfcGrid.Result result;
+    /** Android manda all'etichetta le richieste del telefono (null = non si sa), controllato ogni secondo. */
+    private Boolean routed;
+    private boolean preferred;
+    private long checkedAt;
     /** Il riquadro scritto nell'etichetta (-1 la prova prima di partire): cambia quando se ne illumina un altro. */
     private int labelled = -2;
 
@@ -76,6 +81,19 @@ final class NfcFinder extends View {
     void stop() {
         over = true;
         handler.removeCallbacks(tick);
+        if (preferred && getContext() instanceof Activity)
+            NfcTag.unprefer((Activity) getContext());
+        preferred = false;
+    }
+
+    /** Ogni secondo: l'etichetta è registrata e scelta da Android? Appena si può, la si mette davanti alle altre app. */
+    private void check(long now) {
+        if (now - checkedAt < 1000)
+            return;
+        checkedAt = now;
+        if (!preferred && getContext() instanceof Activity)
+            preferred = NfcTag.prefer((Activity) getContext());
+        routed = NfcTag.routed(getContext());
     }
 
     private final Runnable tick = new Runnable() {
@@ -93,6 +111,7 @@ final class NfcFinder extends View {
                 started = now;
             }
             long elapsed = now - started - INTRO_MS;
+            check(now);
             label(elapsed < 0 ? -1 : (int) Math.min(grid.cells() - 1, elapsed / CELL_MS));
             if (elapsed >= 0) {
                 int cell = (int) (elapsed / CELL_MS);
@@ -195,6 +214,31 @@ final class NfcFinder extends View {
             drawIntro(canvas, width, height, elapsed, phone);
         else if (over && result != null)
             drawResult(canvas, width, height);
+        drawDiagnosis(canvas, width, height, phone);
+    }
+
+    /**
+     * In basso, piccolo: cosa vede Android. Se il telefono legge "qualcosa" ma qui le richieste restano a zero, quello che
+     * legge non è l'etichetta dell'app (un adesivo nel display, un altro lettore) o Android la manda a un'altra app.
+     */
+    private void drawDiagnosis(Canvas canvas, int width, int height, boolean phone) {
+        float shorter = Math.min(width, height);
+        String text = "Android: " + (routed == null ? "non si sa se l'etichetta è attiva" : routed ? "etichetta attiva ✓" : "etichetta NON attiva")
+                + (preferred ? " · prioritaria ✓" : "")
+                + " · richieste dal telefono: " + NfcTag.requests()
+                + (NfcTag.requests() > 0 ? " (ultima " + NfcTag.lastRequest() + ")" : "")
+                + " · allontanamenti: " + NfcTag.losses()
+                + (phone ? " · telefono nel campo" : "");
+        this.text.setTextAlign(Paint.Align.CENTER);
+        this.text.setFakeBoldText(false);
+        this.text.setTextSize(shorter / 42f);
+        float y = height - shorter / 50f;
+        fill.setColor(INK);
+        fill.setAlpha(230);
+        float half = Math.min(width / 2f, this.text.measureText(text) / 2f + shorter / 40f);
+        box.set(width / 2f - half, y - this.text.getTextSize() * 1.3f, width / 2f + half, y + this.text.getTextSize() * 0.5f);
+        canvas.drawRoundRect(box, shorter / 80f, shorter / 80f, fill);
+        canvas.drawText(text, width / 2f, y, this.text);
     }
 
     private void drawCellText(Canvas canvas, int cell, boolean phone) {

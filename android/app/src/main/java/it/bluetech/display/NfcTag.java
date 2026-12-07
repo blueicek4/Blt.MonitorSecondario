@@ -1,8 +1,11 @@
 package it.bluetech.display;
 
+import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.nfc.NfcAdapter;
+import android.nfc.cardemulation.CardEmulation;
 import android.nfc.cardemulation.HostApduService;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -23,21 +26,95 @@ public final class NfcTag extends HostApduService {
     private static volatile boolean present;
     /** L'ultima APDU ricevuta (SystemClock.elapsedRealtime), 0 se nessuna. */
     private static volatile long lastSeen;
+    /** Per la diagnostica sullo schermo della ricerca: quante APDU, l'ultima con la risposta, quante volte il telefono è andato via. */
+    private static volatile int requests;
+    private static volatile String lastRequest = "";
+    private static volatile int losses;
 
     @Override
     public byte[] processCommandApdu(byte[] apdu, Bundle extras) {
         present = true;
         lastSeen = SystemClock.elapsedRealtime();
-        return TAG.process(apdu);
+        byte[] answer = TAG.process(apdu);
+        requests++;
+        lastRequest = hex(apdu, 8) + " → " + hex(answer.length >= 2 ? new byte[] {answer[answer.length - 2], answer[answer.length - 1]} : answer, 2);
+        return answer;
     }
 
     @Override
     public void onDeactivated(int reason) {
         // Un'altra applicazione scelta dal telefono (DESELECTED) non vuol dire che si sia allontanato.
-        if (reason == DEACTIVATION_LINK_LOSS)
+        if (reason == DEACTIVATION_LINK_LOSS) {
             present = false;
+            losses++;
+        }
         TAG.reset();
     }
+
+    static int requests() {
+        return requests;
+    }
+
+    static String lastRequest() {
+        return lastRequest;
+    }
+
+    static int losses() {
+        return losses;
+    }
+
+    private static String hex(byte[] bytes, int max) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < Math.min(bytes.length, max); i++)
+            text.append(String.format(java.util.Locale.ROOT, "%02X", bytes[i]));
+        return bytes.length > max ? text.append('…').toString() : text.toString();
+    }
+
+    /** Il componente dell'etichetta, per Android. */
+    static ComponentName component(Context context) {
+        return new ComponentName(context, NfcTag.class);
+    }
+
+    /**
+     * Android manda a questa etichetta le richieste dell'applicazione NDEF: è registrata e nessun'altra app sul POS le
+     * prende al suo posto. Null se non si sa (niente NFC o niente HCE).
+     */
+    static Boolean routed(Context context) {
+        try {
+            NfcAdapter adapter = NfcAdapter.getDefaultAdapter(context);
+            if (adapter == null)
+                return null;
+            return CardEmulation.getInstance(adapter).isDefaultServiceForAid(component(context), AID);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Finché la schermata è aperta, questa etichetta vince su altre app del POS che rispondono alla stessa applicazione
+     * NDEF. Vale solo con la schermata in primo piano e con l'etichetta già registrata: false se non si può ancora.
+     */
+    static boolean prefer(Activity activity) {
+        try {
+            NfcAdapter adapter = NfcAdapter.getDefaultAdapter(activity);
+            return adapter != null && CardEmulation.getInstance(adapter).setPreferredService(activity, component(activity));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    static void unprefer(Activity activity) {
+        try {
+            NfcAdapter adapter = NfcAdapter.getDefaultAdapter(activity);
+            if (adapter != null)
+                CardEmulation.getInstance(adapter).unsetPreferredService(activity);
+        } catch (RuntimeException e) {
+            // niente da togliere
+        }
+    }
+
+    /** L'applicazione NDEF come la scrive Android. */
+    static final String AID = "D2760000850101";
 
     static boolean present() {
         return present;
@@ -53,6 +130,9 @@ public final class NfcTag extends HostApduService {
         TAG.reset();
         present = false;
         lastSeen = 0;
+        requests = 0;
+        lastRequest = "";
+        losses = 0;
         enable(context, true);
     }
 
@@ -65,7 +145,7 @@ public final class NfcTag extends HostApduService {
     }
 
     private static void enable(Context context, boolean on) {
-        ComponentName component = new ComponentName(context, NfcTag.class);
+        ComponentName component = component(context);
         int state = on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
         PackageManager manager = context.getPackageManager();
         try {

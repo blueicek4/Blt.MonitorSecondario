@@ -134,8 +134,13 @@ sul Nebullar l'antenna è nel display del cliente). Dalla 1.5.3 l'app la cerca; 
    fare da etichetta NFC (HCE); se manca qualcosa lo dice e non parte.
 2. Serve un telefono Android sbloccato, con l'NFC acceso. Sullo schermo del monitor si illuminano dei riquadri uno alla
    volta (4 × 3 in orizzontale, 3 × 4 in verticale, a serpentina), 3 secondi l'uno: si appoggia il telefono con il dorso
-   sul riquadro illuminato e lo si segue. Il primo secondo su ogni riquadro serve a spostarsi e non conta. Dura circa 45
-   secondi, non serve toccare lo schermo; il riquadro diventa verde dove il telefono si legge.
+   sul riquadro illuminato e lo si segue. Il primo secondo su ogni riquadro serve a spostarsi e non conta. Dura circa 50
+   secondi (prima 12 secondi di istruzioni, in cui si può già provare il telefono), non serve toccare lo schermo; il
+   riquadro diventa verde dove il telefono si legge. In basso, piccola, la diagnostica (dalla 1.5.5): se Android ha
+   attivato l'etichetta, quante richieste ha fatto il telefono (con l'ultima e la risposta) e quante volte si è
+   allontanato. Se il telefono legge qualcosa ma le richieste restano a zero, quello che legge non è l'etichetta
+   dell'app: un adesivo NFC nel display, o un lettore che Android non gestisce. Durante la ricerca l'etichetta
+   dell'app ha la precedenza su altre app del POS che rispondono allo stesso modo.
 3. Intanto il POS fa da etichetta NFC: il telefono la legge e il POS sa in quel momento quale riquadro era acceso. Ogni
    riquadro si controlla una ventina di volte: quanto più spesso il telefono si legge lì, tanto più pesa. Il punto è la
    media pesata dei riquadri letti, così un riquadro al bordo del campo, letto a tratti, lo sposta di poco. Nell'etichetta
